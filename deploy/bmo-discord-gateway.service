@@ -10,7 +10,9 @@ ConditionPathExists=%h/.local/share/bmo/data/env/discord.env
 Type=simple
 WorkingDirectory=%h/.local/share/bmo-discord/deploy
 EnvironmentFile=-%h/.local/share/bmo-discord/deploy/discord.env
-ExecStart=%h/.bun/bin/bun gateway/src/main.ts
+# Bun is the one the release carries where it carries one (an artifact's runtime/bun), else the account's own.
+ExecStart=/bin/sh -c 'exec bun gateway/src/main.ts'
+Environment=PATH=%h/.local/share/bmo-discord/deploy/runtime/bun:%h/.bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Restart=always
 RestartSec=2
 # A stop signals the gateway, which closes its sockets and the store and ends; the stop waits for it.

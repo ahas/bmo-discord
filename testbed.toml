@@ -45,3 +45,10 @@ env_links = [{ link = "discord.env", target = "env/discord.env" }]
 units = ["deploy/*.service"]
 # Answers 0 once the service's own /health says ready, in the environment the release links.
 health = "set -a; . ~/.local/share/bmo-discord/deploy/discord.env; ~/.local/share/bmo-discord/deploy/bin/bmo-discord health"
+
+# The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binaries, the
+# gateway with its packages, the placed tool and the brain holder, with Bun to run the gateway.
+[artifact]
+keep = ["gateway"]
+drop = ["gateway/tests"]
+runtimes = ["bun"]
