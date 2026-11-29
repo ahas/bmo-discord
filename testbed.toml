@@ -46,6 +46,13 @@ units = ["deploy/*.service"]
 # Answers 0 once the service's own /health says ready, in the environment the release links.
 health = "set -a; . ~/.local/share/bmo-discord/deploy/discord.env; ~/.local/share/bmo-discord/deploy/bin/bmo-discord health"
 
+# The gateway's packages, laid on the building machine from the lock and copied into the release, where its unit
+# runs it.
+[[build.step]]
+id = "gateway-packages"
+dir = "gateway"
+command = "bun install --frozen-lockfile --production && release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)/gateway\" && mkdir -p \"$release\" && rm -rf \"$release/node_modules\" && cp -r node_modules \"$release/\""
+
 # The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binaries, the
 # gateway with its packages, the placed tool and the brain holder, with Bun to run the gateway.
 [artifact]
