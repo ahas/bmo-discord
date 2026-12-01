@@ -253,9 +253,11 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
   }
 
   // A line of the avatar's: one it sent, or one from the owner's account whose typed words begin with a learnt
-  // mark. It is the agent's, handed over under the room's identity with its words as they stand, the tag on.
-  const avatarLine = ownerSent === "human-avatar"
-    || (fromOwner && archive.avatarMarks().leading(message.text) !== null);
+  // mark. It is the agent's, handed over under the room's identity with its words as they stand, the tag on; with
+  // no bot account there is no identity to hand it under, and it stays the owner's account's line.
+  const identity = await identityIn(archive, discord);
+  const avatarLine = identity !== null
+    && (ownerSent === "human-avatar" || (fromOwner && archive.avatarMarks().leading(message.text) !== null));
 
   if (avatarLine && ownerSent === null) {
     await archive.messages().markOwnerSend(discordKey, chatId, message.messageId, "human-avatar");
@@ -273,7 +275,6 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
     await archive.chats().markWriter(discordKey, chatId, writerId);
   }
 
-  const identity = await identityIn(archive, discord);
   const origin = message.kind === "edited" ? "edit" : "live";
   let kept: KeptMessage = {
     chatId,
@@ -674,12 +675,12 @@ export const discordProvider: DiscordProvider = {
       return { messageId: null, missed: [] };
     }
 
-    // The prefix the words of this send go out behind, which only words need. Every prefix a send carries is
-    // learnt before the call, since the line can come back down the socket before Discord answers.
+    // The prefix the words of this send go out behind, which only words need. The prefix of a send in the avatar's
+    // voice is learnt before the call, since the line can come back down the socket before Discord answers.
     const prefix = prefixFor(voice, request);
 
-    if (request.prefix !== undefined && request.prefix !== null) {
-      archive.avatarMarks().learn(request.prefix);
+    if (prefix !== null) {
+      archive.avatarMarks().learn(prefix);
     }
 
     if (request.kind === "reaction" || request.kind === "pin" || request.kind === "edit") {

@@ -35,7 +35,13 @@ export class AvatarMarks {
     }
 
     this.marks.add(mark);
-    appendFileSync(this.file, `${mark}\n`);
+
+    // A mark the file cannot take is still known until the service stops; the send goes on either way.
+    try {
+      appendFileSync(this.file, `${mark}\n`);
+    } catch (why) {
+      console.error(`discord: the avatar's mark was not kept in ${this.file}: ${String(why)}`);
+    }
   }
 
   // The longest learnt mark the words begin with, or null where they begin with none.

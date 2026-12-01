@@ -150,12 +150,13 @@ token and nothing else of it: no socket is opened on it, and every room is read 
   that voice whose `prefix` is missing or blank is refused, so the owner's account never says the agent's words
   unmarked. Words that already begin with the prefix's mark, the prefix with its trailing whitespace trimmed,
   go out as they are, never doubled.
-- **Every prefix a send carries is learnt.** Its mark is kept, and written one a line to `avatar-prefixes.txt`
-  in the provider's data folder the first time it is seen, so the marks are read back as the gateway starts and
-  a tag is recognised after a restart too.
+- **Every prefix a `human-avatar` send carries is learnt.** Its mark is kept, and written one a line to
+  `avatar-prefixes.txt` in the provider's data folder the first time it is seen, so the marks are read back as
+  the gateway starts and a tag is recognised after a restart too; a mark the file cannot take is still known
+  until the gateway stops, and the send goes on.
 - **`human-reader` carries the owner's own words unprefixed.** It is the voice a send in the owner's own words
   names, and its words go out exactly as given. A prefix the send carries puts nothing before its words there,
-  as in every voice but `human-avatar`, and is only learnt.
+  as in every voice but `human-avatar`, and is not learnt.
 - **It sends words and the typing state:** `text`, aimed at a message where the send names one, `edit` of a
   message it sent here itself, and `typing`. A user account cannot post embeds or the application's stickers,
   and a reaction or a pin as the owner would carry no mark of whose it is, so every other kind is refused in

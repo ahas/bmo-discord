@@ -132,8 +132,8 @@ A send whose `mode` names `human-reader` or `human-avatar` goes out through the 
 provider's pace, in a room that account answers, and only as `text`, `edit` or `typing`. `prefix` belongs to the
 `human-avatar` voice: its words go out behind it, and a send in that voice whose `prefix` is missing or blank is
 refused, since the provider holds no prefix of its own. In every other voice `prefix` puts nothing before the
-words, so a `human-reader` send carries the owner's words as given. Every prefix a send carries is learnt, and a
-line from the owner's account beginning with a learnt mark is handed over as the agent's, under the room's
+words, so a `human-reader` send carries the owner's words as given. Every prefix a `human-avatar` send carries is learnt,
+and a line from the owner's account beginning with a learnt mark is handed over as the agent's, under the room's
 `identity` in the `human-avatar` mode with the tag left on (`docs/discord.md`, 「The owner's account」). A send
 whose `mode` names `own-account`, or a voice whose account is not held, is refused `platform`.
 
