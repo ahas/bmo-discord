@@ -107,8 +107,9 @@ flowchart LR
 
 - **Words:** `POST /channels/{channel}/messages` with the content, behind the agent's prefix where the voice is
   the avatar's, and a message reference where the send names one — `fail_if_not_exists` off, so an answer is not
-  refused whole because the message it points at was taken down. Discord's answer carries the message it made:
-  its id is the send's message number, and the author id tells the service whose account it went out in.
+  refused whole because the message it points at was taken down. Discord's answer carries the message it made: its
+  id and its author id come back with the run's answer, the service hands both to the gateway, and the number the
+  send is answered with is the one this provider gives that message (`docs/api.md`, 「A person's account」).
 - **The people a person can write to:** `GET /users/@me/relationships` for the friends the account has, and
   `GET /users/@me/channels` for the one-to-one channels it stands in. The two are merged into one list, each
   person once, by their Discord account: named by the friend note the person gave them, else their global name,
