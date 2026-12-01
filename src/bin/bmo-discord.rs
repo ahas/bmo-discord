@@ -67,7 +67,8 @@ async fn serve() -> Result<(), String> {
   let gateway = Gateway::new(config.gateway_port, config.route_token.as_str());
   let port = config.port;
   let token = config.route_token.clone();
-  let link = ChatReceiverLink::new(config.receiver_url.as_str(), config.receiver_token.as_str());
+  let link = ChatReceiverLink::new(config.receiver_url.as_str(), config.receiver_token.as_str())
+    .with_road(bmo_app_transport::apply);
   let provider = Arc::new(DiscordProvider::new(config, gateway));
   // The link reads the provider's declaration at each typing mark and presence change, and drops one whose
   // capability the provider does not declare now.
@@ -86,7 +87,8 @@ async fn serve() -> Result<(), String> {
 
   println!("discord: serving on 127.0.0.1:{port}");
 
-  let served = axum::serve(listener, app)
+  // Both roads answer this router: the configured address, and the machine's socket beside its port.
+  let served = bmo_app_transport::serving(listener, app)
     .with_graceful_shutdown(stopped())
     .await
     .map_err(|why| why.to_string());

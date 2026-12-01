@@ -7,6 +7,7 @@ import { holdChatMachine } from "./machine";
 import { roomMembers } from "./members";
 import { discordProvider } from "./provider";
 import { Refusal } from "./chat";
+import { standSocketBeside } from "./road";
 import { Service } from "./seam";
 import { dataFolder, gatewayPort, routeToken } from "./settings";
 import { Store } from "./store";
@@ -269,19 +270,27 @@ async function answer(request: Request): Promise<Response> {
   return failure(404, "no-route", `No route at ${request.method} ${path}.`);
 }
 
+// One call answered on either road: the routes above, with a throw turned into the failure shape.
+async function fetchHandler(request: Request): Promise<Response> {
+  try {
+    return await answer(request);
+  } catch (error) {
+    return failure(500, "failed", error instanceof Error ? error.message : String(error));
+  }
+}
+
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: gatewayPort(),
   // A call the service makes is held until it is answered, however long the platform takes over it.
   idleTimeout: 0,
-  async fetch(request) {
-    try {
-      return await answer(request);
-    } catch (error) {
-      return failure(500, "failed", error instanceof Error ? error.message : String(error));
-    }
-  },
+  fetch: fetchHandler,
 });
+
+// The machine's road beside this port (bmo-app-sdk's docs/transport.md): the same routes answered
+// on the socket standing beside it, so the service is answered there within this machine. A road
+// that cannot stand leaves the port answering alone.
+const road = await standSocketBeside(gatewayPort(), fetchHandler);
 
 discordProvider.start({ archive: store, service });
 
@@ -292,6 +301,7 @@ console.log(`discord: gateway listening on ${server.hostname}:${server.port}${co
 function stop(): void {
   discordProvider.stop();
   void server.stop();
+  void road?.stop();
   store.close();
   process.exit(0);
 }

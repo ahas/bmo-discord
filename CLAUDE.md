@@ -25,8 +25,9 @@ loopback, holds the bot account's socket, makes every REST call and keeps the pr
   which both seam clients are generated; `docs/boundary-api.md` states every route this provider serves, every
   call it makes on another unit, the seam between its two processes and the configuration it reads;
   `docs/discord.md` states what the provider is and does.
-- **No `bmo-*` dependency but the base libraries** `bmo-chat`, `bmo-chat-client`, `bmo-ui` and `bmo-text`.
-  Another unit is reached over HTTP, as the boundary states. The gateway depends on no `@bmo/` package.
+- **No `bmo-*` dependency but the base libraries** `bmo-app-transport`, `bmo-chat`, `bmo-chat-client`, `bmo-ui`
+  and `bmo-text`. Another unit is reached over HTTP on the road the transport gives it, as the boundary states.
+  The gateway depends on no `@bmo/` package.
 - **The provider declares what it is.** Its modes, capabilities and dialect are its own declaration, in
   `policy/discord.toml` and the service; nothing here names the receiver's internals or another provider, and
   nothing branches on an agent's name.

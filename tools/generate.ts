@@ -224,13 +224,15 @@ impl std::error::Error for GatewayFailure {}
 
 impl Gateway {
   pub fn new(port: u16, token: impl Into<String>) -> Self {
-    let client = Client::builder()
-      .no_proxy()
+    let base = format!("http://127.0.0.1:{port}");
+    // The road is the base's (bmo-app-sdk's docs/transport.md): the gateway's socket where one
+    // answers beside the port of its address on this machine, the address itself everywhere else.
+    let client = bmo_app_transport::apply(Client::builder().no_proxy(), &base)
       .build()
       .expect("a client with no TLS and no proxy always builds");
 
     Self {
-      base: format!("http://127.0.0.1:{port}"),
+      base,
       token: token.into(),
       client,
     }

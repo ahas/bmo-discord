@@ -10,5 +10,6 @@ mod members;
 mod pace;
 mod people;
 mod person_run;
+mod road;
 mod room_modes;
 mod stand_in;
