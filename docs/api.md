@@ -128,6 +128,11 @@ its own; with no bot token set it holds no members and does not ask the gateway.
 A `typing` send that names an `accountId` is refused `platform`: a person's typing goes only in their own
 voice, and this provider types only as the bot account and the owner's account.
 
+The provider holds the owner's account alone and attaches no person's own messenger account, so a send, a
+start or a listing of contacts that carries a person's messenger account (`messengerAccount`, bmo-chat's
+`docs/contract.md`, "The account a call is for") is refused `platform` by bmo-chat before the provider is asked; a
+call that carries none is taken as for the owner's account, as every call is.
+
 A send whose `mode` names `human-reader` or `human-avatar` goes out through the owner's account, at the
 provider's pace, in a room that account answers, and only as `text`, `edit` or `typing`. `prefix` belongs to the
 `human-avatar` voice: its words go out behind it, and a send in that voice whose `prefix` is missing or blank is
