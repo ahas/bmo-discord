@@ -2,6 +2,10 @@
 //! (docs/boundary-api.md, 「Configuration」). The gateway in `gateway/` reads the same names; the values that
 //! name no person and no address have defaults, the credentials do not.
 
+use std::path::PathBuf;
+
+use crate::policy::POLICY;
+
 /// The loopback port the service listens on, and the one the gateway listens on, where the environment names
 /// neither.
 const SERVICE_PORT: u16 = 3230;
@@ -41,10 +45,59 @@ pub fn language() -> &'static str {
   pack_language(&given("BMO_DISCORD_LANGUAGE").unwrap_or_default())
 }
 
+/// The person road's settings: the node service it runs the program on a person's node through, the secret
+/// space a person's token is read from, where the node programs stand, and what a run calls and as whom
+/// (docs/people.md).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct People {
+  /// The node service's base address.
+  pub node_url: String,
+  /// The file holding the caller token the node service keeps for this provider, read for each call.
+  pub node_token_file: PathBuf,
+  /// The secret space's folder; a person's sign-in stands under its `users/<account>/`.
+  pub secrets: PathBuf,
+  /// The folder the node programs stand in; the release's own `person/` where it is named by no setting.
+  pub program_dir: Option<PathBuf>,
+  /// The REST address every person call goes to.
+  pub api: String,
+  /// The client name every person call is made as.
+  pub client: String,
+}
+
+impl People {
+  /// The road's settings as the environment gives them: none where the node service, its caller token or the
+  /// secret space is missing, which is a deployment with no person road.
+  pub fn from_environment() -> Option<Self> {
+    Some(Self {
+      node_url: given("BMO_DISCORD_NODE_URL")?,
+      node_token_file: PathBuf::from(given("BMO_DISCORD_NODE_TOKEN_FILE")?),
+      secrets: PathBuf::from(given("BMO_DISCORD_PEOPLE_SECRETS")?),
+      program_dir: given("BMO_DISCORD_PERSON_DIR").map(PathBuf::from),
+      api: given("BMO_DISCORD_API_URL").unwrap_or_else(|| POLICY.people.api_url.clone()),
+      client: given("BMO_DISCORD_CLIENT_NAME").unwrap_or_else(|| POLICY.people.client.clone()),
+    })
+  }
+
+  /// The folder the node programs stand in: the one configured, else the release's `person/`, beside the `bin/`
+  /// the running binary stands in.
+  pub fn programs(&self) -> PathBuf {
+    self.program_dir.clone().unwrap_or_else(|| {
+      std::env::current_exe()
+        .ok()
+        .and_then(|binary| {
+          binary.parent().and_then(|bin| bin.parent()).map(|release| release.join("person"))
+        })
+        .unwrap_or_else(|| PathBuf::from("person"))
+    })
+  }
+}
+
 /// What the service stands on.
 pub struct Config {
   /// Whether the application's bot token is set, which the `bot-account` mode stands on.
   pub bot_token: bool,
+  /// The person road's settings, where the deployment stands one up.
+  pub people: Option<People>,
   /// The loopback port the service listens on.
   pub port: u16,
   /// The loopback port the gateway listens on.
@@ -62,6 +115,7 @@ impl Config {
   pub fn from_environment() -> Self {
     Self {
       bot_token: given("BMO_DISCORD_TOKEN").is_some(),
+      people: People::from_environment(),
       port: port("BMO_DISCORD_PORT", SERVICE_PORT),
       gateway_port: port("BMO_DISCORD_GATEWAY_PORT", GATEWAY_PORT),
       route_token: given("BMO_DISCORD_ROUTE_TOKEN").unwrap_or_default(),

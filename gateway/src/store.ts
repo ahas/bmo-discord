@@ -2,9 +2,11 @@
 // number holds exactly, so every channel, person and message is given a number here and the snowflake stays a
 // string. The store also keeps which messages have been handed over, so a message two sockets read goes once,
 // the voice each room is answered by, the one person of each DM channel, the rooms the owner has been heard in,
-// the messages sent through the owner's account, the guild of each guild channel, and every person heard writing
-// in each room; beside it, in the same folder, the avatar's learnt marks (`avatar.ts`). It is this provider's
-// alone, so the provider key each call names is always this provider's.
+// the messages sent through the owner's account, the guild of each guild channel, every person heard writing in
+// each room, the one-to-ones that are one person's own, the Discord accounts the person road speaks through and
+// the messages that went out through them (docs/people.md, 「Numbers」); beside it, in the same folder, the
+// avatar's learnt marks (`avatar.ts`). It is this provider's alone, so the provider key each call names is
+// always this provider's.
 
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
@@ -84,6 +86,22 @@ const schema = `
     PRIMARY KEY (chat_id, sender_id)
   );
   CREATE TABLE IF NOT EXISTS owner_sends (
+    chat_id INTEGER NOT NULL,
+    native_id TEXT NOT NULL,
+    voice TEXT NOT NULL,
+    PRIMARY KEY (chat_id, native_id)
+  );
+  CREATE TABLE IF NOT EXISTS person_rooms (
+    chat_id INTEGER PRIMARY KEY,
+    account TEXT NOT NULL,
+    sender_id INTEGER,
+    title TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS person_rooms_by_account ON person_rooms (account);
+  CREATE TABLE IF NOT EXISTS person_accounts (
+    user_id TEXT PRIMARY KEY
+  );
+  CREATE TABLE IF NOT EXISTS person_sends (
     chat_id INTEGER NOT NULL,
     native_id TEXT NOT NULL,
     voice TEXT NOT NULL,
@@ -200,6 +218,13 @@ export class Store {
 
           return senderId;
         })(),
+
+      // The Discord account a person number stands for, or null where no account holds that number.
+      personNative: async (_provider: string, senderId: number): Promise<string | null> => {
+        const row = db.query("SELECT user_id FROM people WHERE sender_id = $senderId").get({ senderId }) as { user_id: string } | null;
+
+        return row?.user_id ?? null;
+      },
     };
   }
 
@@ -297,6 +322,20 @@ export class Store {
 
         return row?.voice ?? null;
       },
+
+      // Writes down that a message went out through a person's own account, in this voice.
+      markPersonSend: async (_provider: string, chatId: number, nativeId: string, voice: string): Promise<void> => {
+        db.query("INSERT INTO person_sends (chat_id, native_id, voice) VALUES ($chatId, $nativeId, $voice) ON CONFLICT DO NOTHING")
+          .run({ chatId, nativeId, voice });
+      },
+
+      // The voice a message went out in through a person's own account, or null where it did not go out that way.
+      personSendVoice: async (_provider: string, chatId: number, nativeId: string): Promise<string | null> => {
+        const row = db.query("SELECT voice FROM person_sends WHERE chat_id = $chatId AND native_id = $nativeId")
+          .get({ chatId, nativeId }) as { voice: string } | null;
+
+        return row?.voice ?? null;
+      },
     };
   }
 
@@ -377,6 +416,61 @@ export class Store {
       // Whether the owner's account has been heard in a room.
       ownerHeard: async (_provider: string, chatId: number): Promise<boolean> =>
         db.query("SELECT 1 FROM owner_rooms WHERE chat_id = $chatId").get({ chatId }) !== null,
+
+      // Writes down that a room is one person's own one-to-one, spoken through the account `account` and
+      // private to `senderId`. A title of "" leaves the one that stands, and a person with no number leaves
+      // the one that stood (docs/people.md, 「Numbers」).
+      setPersonRoom: async (_provider: string, chatId: number, account: string, senderId: number | null, title: string): Promise<void> => {
+        db.query(
+          `INSERT INTO person_rooms (chat_id, account, sender_id, title) VALUES ($chatId, $account, $senderId, $title)
+            ON CONFLICT (chat_id) DO UPDATE SET
+              account = excluded.account,
+              sender_id = COALESCE(excluded.sender_id, person_rooms.sender_id),
+              title = CASE WHEN excluded.title = '' THEN person_rooms.title ELSE excluded.title END`,
+        ).run({ chatId, account, senderId, title });
+      },
+
+      // A room as one person's own one-to-one: whose account it is spoken through, who it is private to, and
+      // the name it was titled by. Null where the number is no person's own room.
+      personRoom: async (
+        _provider: string,
+        chatId: number,
+      ): Promise<{ account: string; senderId: number | null; title: string } | null> => {
+        const row = db.query("SELECT account, sender_id, title FROM person_rooms WHERE chat_id = $chatId").get({ chatId }) as {
+          account: string;
+          sender_id: number | null;
+          title: string;
+        } | null;
+
+        return row === null ? null : { account: row.account, senderId: row.sender_id, title: row.title };
+      },
+
+      // The one-to-ones of one person's own account that the store has numbered.
+      personRoomsOf: async (_provider: string, account: string): Promise<{ chatId: number; senderId: number | null; title: string }[]> =>
+        (db.query("SELECT chat_id, sender_id, title FROM person_rooms WHERE account = $account ORDER BY chat_id").all({ account }) as {
+          chat_id: number;
+          sender_id: number | null;
+          title: string;
+        }[]).map((row) => ({ chatId: row.chat_id, senderId: row.sender_id, title: row.title })),
+
+      // The room that is one person's own one-to-one with the person of that number, or null where none stands.
+      personRoomOf: async (_provider: string, account: string, senderId: number): Promise<number | null> => {
+        const row = db.query("SELECT chat_id FROM person_rooms WHERE account = $account AND sender_id = $senderId")
+          .get({ account, senderId }) as { chat_id: number } | null;
+
+        return row?.chat_id ?? null;
+      },
+
+      // Writes down that the person road sends its lines through a Discord account, which is what lets a line
+      // of the agent's be known as the agent's and a stranger's typing a mark stay a stranger's own
+      // (docs/people.md, 「What comes back down the socket」).
+      markPersonAccount: async (_provider: string, userId: string): Promise<void> => {
+        db.query("INSERT INTO person_accounts (user_id) VALUES ($userId) ON CONFLICT DO NOTHING").run({ userId });
+      },
+
+      // Whether the person road sends lines through this Discord account.
+      personAccount: async (_provider: string, userId: string): Promise<boolean> =>
+        db.query("SELECT 1 FROM person_accounts WHERE user_id = $userId").get({ userId }) !== null,
     };
   }
 }

@@ -35,6 +35,50 @@ pub struct DialectPolicy {
   pub writing: String,
 }
 
+/// The person road: whose account is reached through a node, what a run is made of, what it keeps on the node,
+/// the pace one account's writes keep, and what a call that cannot go answers (docs/people.md).
+#[derive(Deserialize)]
+pub struct PeoplePolicy {
+  /// The secret in the person's own secret space their token stands in, and the field of it the road reads.
+  pub secret: String,
+  pub token_field: String,
+  /// The mark a room's native id carries where it is one person's own one-to-one.
+  pub mark: String,
+  /// The folder the program and the accounts' folders stand in on a node.
+  pub folder: String,
+  pub program_linux: String,
+  pub program_windows: String,
+  /// The file in an account's folder each run writes its answer to, read back where the node cut the output.
+  pub answer_file: String,
+  /// The REST address a person's calls go to where the deployment names none.
+  pub api_url: String,
+  /// The client name a person's calls are made as where the deployment names none.
+  pub client: String,
+  /// The least time, in milliseconds, between one account's write ending and its next beginning.
+  pub write_gap_ms: u64,
+  /// The most writes one account makes in a rolling minute.
+  pub writes_per_minute: usize,
+  /// A call that names no node, or a road that stands on no settings.
+  pub person_node: String,
+  /// A call that needs the road while no road stands.
+  pub person_road: String,
+  /// A send kind the person's account does not carry.
+  pub person_verb: String,
+  /// A send into one person's own room under another account, or under none.
+  pub person_room: String,
+  /// A sign-in that cannot be read, and one that names no token.
+  pub sign_in_unreadable: String,
+  pub sign_in_missing: String,
+  /// The node service, or the program on it, did not answer.
+  pub node_failed: String,
+  pub no_answer: String,
+  /// Discord's own refusals and failures, told with its words.
+  pub token_refused: String,
+  pub discord_refused: String,
+  pub discord_failed: String,
+  pub rate_limited: String,
+}
+
 /// What `policy/discord.toml` holds.
 #[derive(Deserialize)]
 pub struct Policy {
@@ -42,8 +86,18 @@ pub struct Policy {
   pub can: BTreeSet<ChatCapability>,
   /// Discord's terms on automating a user account: why the `own-account` mode is unsupported.
   pub user_accounts: String,
+  /// A conversation started in the deployment's own account, which it never is.
+  pub own_start: String,
   pub numbering: NumberingPolicy,
   pub dialect: DialectPolicy,
+  pub people: PeoplePolicy,
+}
+
+/// The words of a template with its `{marks}` filled; a mark it is not given stays as it is written.
+pub fn fill(template: &str, marks: &[(&str, &str)]) -> String {
+  marks
+    .iter()
+    .fold(template.to_owned(), |text, (name, value)| text.replace(&format!("{{{name}}}"), value))
 }
 
 /// Every language pack the repository ships, by its language, each as its file under `lang/` holds it.
@@ -54,10 +108,12 @@ pub const PACKS: [(&str, &str); 4] = [
   ("zh-CN", include_str!("../lang/zh-CN.toml")),
 ];
 
-/// What a language pack holds that the service draws: the platform's name as the declaration's label.
+/// What a language pack holds that the service draws: the platform's name as the declaration's label, and the
+/// name a person Discord gives none for is answered under.
 #[derive(Deserialize)]
 pub struct Words {
   pub label: String,
+  pub unknown_sender: String,
 }
 
 pub static POLICY: LazyLock<Policy> = LazyLock::new(|| {

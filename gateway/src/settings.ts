@@ -23,6 +23,13 @@ export interface DiscordPolicy {
   presence_check_ms: number;
   presence_gather_ms: number;
   numbering: { rooms: NumberRange; people: NumberRange };
+  // The person road. What stands here is read by the gateway; the credential, the node programs and the pace
+  // of an account are the service's (docs/people.md, 「Numbers」).
+  people: {
+    // The mark a room's native id carries where it is one person's own one-to-one: the mark, the account, a
+    // colon, then the channel.
+    mark: string;
+  };
 }
 
 export interface DiscordWords {

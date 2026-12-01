@@ -44,13 +44,14 @@ account made for the agent is run, since Discord's terms forbid automating one.
 
 | Folder | Holds |
 |---|---|
-| `src/` | the service's own package: the declaration, the `discord-markdown` dialect, the protocol's routes, the receiver link and the generated client of the gateway (`seam.rs`) |
-| `gateway/` | the gateway, a bun package holding the bot account's socket, the owner's account's token, the REST calls, the provider's number store and the generated client of the service (`seam.ts`), with its tests in `gateway/tests/` |
-| `policy/` | the provider's fixed values: its capabilities, the terms' words the `own-account` mode is declared unsupported with, the owner's account's pace, the ranges its numbers fall in, and its dialect's limit and writing sentence |
+| `src/` | the service's own package: the declaration, the `discord-markdown` dialect, the protocol's routes, the receiver link, the road that reaches a person's own account on their own node with the program it carries there (`bin/discord-person.rs`), and the generated client of the gateway (`seam.rs`) |
+| `gateway/` | the gateway, a bun package holding the bot account's socket, the owner's account's token, the REST calls, the provider's number store — the person road's rooms, people and messages among them — and the generated client of the service (`seam.ts`), with its tests in `gateway/tests/` |
+| `policy/` | the provider's fixed values: its capabilities, the terms' words the `own-account` mode is declared unsupported with, the owner's account's pace, the person road's credential, node program, pace and refusals, the ranges its numbers fall in, and its dialect's limit and writing sentence |
 | `lang/` | the words a person reads that this provider draws: the platform's label and the marks a message is handed over with |
 | `tools/` | `generate.ts`, which writes both clients from `docs/openapi.json` |
+| `ops/` | `person-build.sh`, which builds the program carried to a person's node for Linux and for Windows and lays it into the release |
 | `deploy/` | the two service units a deployment links: the Rust service and the bun gateway |
-| `tests/` | the service's one test harness, `tests/main.rs`, and its modules: the declaration, room-modes, hearing, health, document-send and members tests over a stand-in gateway (`stand_in.rs`) |
+| `tests/` | the service's one test harness, `tests/main.rs`, and its modules: the declaration, room-modes, hearing, health, document-send, members and person-road tests over a stand-in gateway (`stand_in.rs`) and a stand-in node service, the program's own calls against a stand-in Discord, and the pace of an account |
 | `docs/` | the canonical statements of what the provider does |
 
 At the root stand the Cargo manifest of the service's one package, `testbed.toml`
@@ -67,6 +68,7 @@ values), `PERSONAL-DATA.md` (what personal data may never stand here), `install.
 | `docs/openapi.json` | The same API in OpenAPI 3.1, from which both clients are generated |
 | `docs/boundary-api.md` | The boundary: the routes served, the calls made on the receiving side, the seam between the service and the gateway, the configuration and the clients |
 | `docs/discord.md` | The provider: its declaration, the socket, which account answers a room, the verbs, the dialect, the numbering and the refusals |
+| `docs/people.md` | A person's own account: which calls take it, the program carried to their node, the credential they set, the pace of an account, the numbers of their rooms and what comes back down the socket |
 | `PERSONAL-DATA.md` | What personal data may never stand here, and the check that holds it |
 
 ## Version

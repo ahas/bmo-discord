@@ -1,0 +1,361 @@
+// The person road's numbers against a stand-in Discord (docs/people.md, 「Numbers」, 「What comes back down the
+// socket」): a person's own one-to-one numbered once under the native id `person:<account>:<channel>` and
+// answered as a one-to-one private to the person its other party is numbered as, in the person's voices alone
+// and with the title it was given, nothing of it asked of Discord; the same channel under the same account
+// answered as the same room, and under another account as a room of its own; the channel behind a room's number,
+// whose road's room it is, and the platform's own id of a message number; an account never numbered given its
+// number and a number read back to its account; a line the road sent through an account, and a marked line of
+// that account's the store holds no record of, handed over as the agent's under the room's identity, while the
+// same words by an account the road does not speak through, and its own unmarked words, stay that author's own;
+// and the send route refusing a room of that shape whoever the voice.
+
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { Refusal } from "../src/chat";
+import { botAccount, discordConfig } from "../src/config";
+import { holdChatMachine } from "../src/machine";
+import { discordKey, discordProvider, handleDiscordMessage } from "../src/provider";
+import { Service } from "../src/seam";
+import { Store } from "../src/store";
+
+import type { DiscordConfig } from "../src/config";
+import type { DiscordMessage } from "../src/events";
+import type { DiscordRoad } from "../src/provider";
+import type { ChatVoice, HandedMessage } from "../src/chat";
+
+const botId = "2002";
+const botToken = `${btoa(botId)}.example.bot`;
+const routeToken = "example-route-token";
+const guildId = "777";
+// A guild channel the bot account's socket reads, and the channel of person-a's own one-to-one.
+const guildChannel = "555";
+const ownChannel = "600";
+// Person-a's own Discord account, the contact their one-to-one is with, and a stranger on no road.
+const personAccount = "7007";
+const contactAccount = "8008";
+const strangerAccount = "9009";
+// A person number no account can hold: past the range the store gives out (policy/discord.toml).
+const unheldNumber = 8_999_999_999_999;
+
+// Every message the stand-in was told to post, every channel it was asked about, and every message handed over:
+// the provider's own lines through the store's callback, the rest through the stand-in service.
+const posted: Record<string, unknown>[] = [];
+const askedAbout: string[] = [];
+const handed: HandedMessage[] = [];
+
+const discord = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+
+    if (request.method === "GET" && path === `/channels/${guildChannel}`) {
+      askedAbout.push(guildChannel);
+
+      return Response.json({ id: guildChannel, name: "general" });
+    }
+
+    if (request.method === "GET" && path === `/channels/${ownChannel}`) {
+      askedAbout.push(ownChannel);
+
+      return Response.json({ id: ownChannel, name: "asked of Discord" });
+    }
+
+    if (request.method === "POST" && path === `/channels/${guildChannel}/messages`) {
+      posted.push(await request.json() as Record<string, unknown>);
+
+      return Response.json({ id: "9501" });
+    }
+
+    if (request.method === "PUT" && path.startsWith("/rooms/")) {
+      handed.push(await request.json() as HandedMessage);
+
+      return Response.json({});
+    }
+
+    return new Response("no route", { status: 404 });
+  },
+});
+
+const folder = mkdtempSync(join(tmpdir(), "discord-people-"));
+const store = new Store(folder, async (kept) => {
+  handed.push(kept.message);
+});
+
+function config(): DiscordConfig {
+  const read = discordConfig();
+
+  if (read === null) {
+    throw new Error("the test's environment sets the bot token");
+  }
+
+  return read;
+}
+
+function road(): DiscordRoad {
+  return {
+    discord: config(),
+    archive: store,
+    service: new Service(`http://127.0.0.1:${discord.port}`, routeToken),
+    account: botAccount(config()),
+  };
+}
+
+let sent = 0;
+
+// A line the bot account's socket delivers in the guild channel, written by `authorId`.
+async function delivered(authorId: string, messageId: string, text: string): Promise<void> {
+  sent += 1;
+
+  const message: DiscordMessage = {
+    kind: "said",
+    channelId: guildChannel,
+    guildId,
+    messageId,
+    replyToId: null,
+    authorId,
+    authorName: authorId,
+    authorIsBot: authorId === botId,
+    text,
+    nonce: null,
+    sentAt: 1_700_000_000_000 + sent,
+    files: [],
+  };
+
+  await handleDiscordMessage(road(), message);
+}
+
+async function roomOf(native: string): Promise<number | null> {
+  return store.providerNumbers().knownChatId(discordKey, native);
+}
+
+// The number a native room id holds, where the store has numbered it.
+async function heldRoom(native: string): Promise<number> {
+  const number = await roomOf(native);
+
+  if (number === null) {
+    throw new Error(`${native} holds no room number`);
+  }
+
+  return number;
+}
+
+async function numberOf(userId: string): Promise<number> {
+  const number = await store.providerNumbers().knownSenderId(discordKey, userId);
+
+  if (number === null) {
+    throw new Error(`${userId} holds no number`);
+  }
+
+  return number;
+}
+
+let ownRoom = 0;
+let guildRoom = 0;
+
+beforeAll(async () => {
+  Object.assign(process.env, {
+    BMO_DISCORD_API_URL: `http://127.0.0.1:${discord.port}`,
+    BMO_DISCORD_TOKEN: botToken,
+    BMO_DISCORD_SENDER_NAME: "tester",
+  });
+  delete process.env.BMO_DISCORD_OWNER_ID;
+  delete process.env.BMO_DISCORD_OWNER_TOKEN;
+  delete process.env.BMO_DISCORD_OWNER_CHANNEL;
+  holdChatMachine({ archive: store });
+  guildRoom = await store.providerNumbers().providerChatId(discordKey, guildChannel, "general");
+});
+
+afterAll(() => {
+  void discord.stop(true);
+  store.close();
+  rmSync(folder, { recursive: true, force: true });
+});
+
+test("a person's own one-to-one is numbered under its native id and answered as a room of its own", async () => {
+  const asked = await discordProvider.personRooms(Number(personAccount), [
+    { channel: ownChannel, user: contactAccount, title: "Contact" },
+  ]);
+
+  expect(asked.rooms).toHaveLength(1);
+
+  const room = asked.rooms[0];
+  const contact = await numberOf(contactAccount);
+
+  if (room === undefined) {
+    throw new Error("the room named went unanswered");
+  }
+
+  ownRoom = room.roomId;
+  // The number is the one this provider gives the native id the one-to-one is named by, and the person it is
+  // private to is the number its other party is filed under.
+  expect(room.channel).toBe(ownChannel);
+  expect(room.roomId).toBe(await heldRoom(`person:${personAccount}:${ownChannel}`));
+  expect(room.privateTo).toBe(contact);
+  expect(await store.chats().personRoom(discordKey, room.roomId)).toEqual({
+    account: personAccount,
+    senderId: contact,
+    title: "Contact",
+  });
+  expect(await store.chats().personRoomsOf(discordKey, personAccount)).toEqual([
+    { chatId: room.roomId, senderId: contact, title: "Contact" },
+  ]);
+  expect(await store.chats().personRoomOf(discordKey, personAccount, contact)).toBe(room.roomId);
+  // The road's two voices and none of the bot's, and no identity: the bot account is not in the channel. What
+  // the room is comes from what the store holds, asked of nobody.
+  expect(await discordProvider.room(room.roomId)).toEqual({
+    id: room.roomId,
+    owns: true,
+    identity: null,
+    kind: "group",
+    privateTo: room.privateTo,
+    title: "Contact",
+    modes: ["human-reader", "human-avatar"],
+  });
+  expect(askedAbout).toEqual([]);
+  // The channel itself is answered, never an id of this repository's making.
+  expect(await discordProvider.roomChannel(room.roomId)).toEqual({
+    channelId: ownChannel,
+    personAccount: Number(personAccount),
+    messageId: null,
+  });
+});
+
+test("the same channel under the same account is the same room, and under another account a room of its own", async () => {
+  const again = await discordProvider.personRooms(Number(personAccount), [
+    { channel: ownChannel, user: contactAccount, title: "" },
+  ]);
+  const other = await discordProvider.personRooms(Number(strangerAccount), [
+    { channel: ownChannel, user: contactAccount, title: "Contact" },
+  ]);
+
+  expect(again.rooms).toEqual([{ channel: ownChannel, roomId: ownRoom, privateTo: await numberOf(contactAccount) }]);
+  // A title named by nothing leaves the one that stands.
+  expect((await discordProvider.room(ownRoom))?.title).toBe("Contact");
+  expect(other.rooms[0]?.roomId).not.toBe(ownRoom);
+  expect(await discordProvider.roomChannel(other.rooms[0]?.roomId ?? 0)).toEqual({
+    channelId: ownChannel,
+    personAccount: Number(strangerAccount),
+    messageId: null,
+  });
+});
+
+test("a guild room the socket reads is nobody's own, and its message numbers answer with the platform's ids", async () => {
+  const marked = await discordProvider.personSend({
+    roomId: guildRoom,
+    message: "6101",
+    voice: "human-avatar",
+    account: personAccount,
+    prefix: "[agent] ",
+  });
+
+  expect(marked.messageId).toBe(await store.messages().messageIdOf(discordKey, guildRoom, "6101"));
+  expect(await discordProvider.roomChannel(guildRoom, marked.messageId)).toEqual({
+    channelId: guildChannel,
+    personAccount: null,
+    messageId: "6101",
+  });
+  expect(await discordProvider.roomChannel(guildRoom, unheldNumber)).toEqual({
+    channelId: guildChannel,
+    personAccount: null,
+    messageId: null,
+  });
+  expect(await discordProvider.roomChannel(guildRoom)).toEqual({
+    channelId: guildChannel,
+    personAccount: null,
+    messageId: null,
+  });
+  expect(await discordProvider.roomChannel(-1)).toBeNull();
+  expect((await discordProvider.room(guildRoom))?.modes).toEqual(["bot-account"]);
+});
+
+test("a Discord account never numbered is given its number, and a number is read back to its account", async () => {
+  const asked = await discordProvider.people([strangerAccount, personAccount, contactAccount], [await numberOf(contactAccount)]);
+  const stranger = await numberOf(strangerAccount);
+
+  expect(asked.people).toEqual([
+    { user: strangerAccount, number: stranger },
+    { user: personAccount, number: await numberOf(personAccount) },
+    { user: contactAccount, number: await numberOf(contactAccount) },
+  ]);
+  // An account named twice is answered once, a number named that an account named also holds adds nothing,
+  // and a number no account holds names nobody.
+  expect(await discordProvider.people([strangerAccount, strangerAccount], [stranger, stranger])).toEqual({
+    people: [{ user: strangerAccount, number: stranger }],
+  });
+  expect(await discordProvider.people([], [stranger, unheldNumber])).toEqual({
+    people: [{ user: strangerAccount, number: stranger }],
+  });
+});
+
+test("an agent's line by an account the road speaks through is the agent's, and another account's words stay its own", async () => {
+  const marked = await discordProvider.personSend({
+    roomId: guildRoom,
+    message: "6102",
+    voice: "human-avatar",
+    account: personAccount,
+    prefix: "[agent] ",
+  });
+
+  expect(marked.messageId).toBe(await store.messages().messageIdOf(discordKey, guildRoom, "6102"));
+  expect(await store.chats().personAccount(discordKey, personAccount)).toBe(true);
+  expect(await store.chats().personAccount(discordKey, strangerAccount)).toBe(false);
+  handed.length = 0;
+
+  // The line the road sent coming back down the bot account's socket, the same mark with no record behind it,
+  // the same words from an account the road does not speak through, and person-a typing their own words.
+  await delivered(personAccount, "6102", "[agent] hello");
+  await delivered(personAccount, "6103", "[agent] typed by hand");
+  await delivered(strangerAccount, "6104", "[agent] hello");
+  await delivered(personAccount, "6105", "person-a's own words");
+
+  const identity = await numberOf(botId);
+
+  expect(handed.map((one) => [one.senderId, one.senderName, one.mode, one.text])).toEqual([
+    [identity, "tester", "human-avatar", "[agent] hello"],
+    [identity, "tester", "human-avatar", "[agent] typed by hand"],
+    [await numberOf(strangerAccount), strangerAccount, "bot-account", "[agent] hello"],
+    [await numberOf(personAccount), personAccount, "bot-account", "person-a's own words"],
+  ]);
+  // The agent's own lines are kept and never routed, so they carry no room with them; what is handed over as a
+  // person's own words travels with the room as the provider knows it.
+  expect(handed.map((one) => Object.keys(one.room).length)).toEqual([0, 0, 3, 3]);
+  expect(handed[3]?.room).toEqual({ kind: "group", identity, privateTo: null });
+  // The marked line the store held no record of is written down as the agent's, so it is known as one after a
+  // restart too, and a room the road merely speaks through is never taken for the owner's.
+  expect(await store.messages().personSendVoice(discordKey, guildRoom, "6103")).toBe("human-avatar");
+  expect(await store.chats().ownerHeard(discordKey, guildRoom)).toBe(false);
+  expect(posted).toEqual([]);
+  // A send Discord answered with no message leaves nothing numbered.
+  expect(await discordProvider.personSend({
+    roomId: ownRoom,
+    message: null,
+    voice: "human-reader",
+    account: personAccount,
+    prefix: null,
+  })).toEqual({ messageId: null });
+});
+
+test("the send route refuses a person's own one-to-one whoever the voice", async () => {
+  const voices: ChatVoice[] = ["bot-account", "human-reader", "human-avatar"];
+
+  for (const mode of voices) {
+    const refused = await discordProvider
+      .send({ roomId: ownRoom, kind: "text", fields: { text: "hello" }, mode, prefix: "[agent] " })
+      .catch((why: unknown) => why);
+
+    expect(refused).toBeInstanceOf(Refusal);
+    expect((refused as Refusal).code).toBe("platform");
+    expect((refused as Refusal).detail).toContain("a person's own one-to-one");
+  }
+
+  // Nothing at all was asked of Discord for the three voices.
+  expect(posted).toEqual([]);
+  // A room the bot account is in is still sent into.
+  expect(await discordProvider.send({ roomId: guildRoom, kind: "text", fields: { text: "hello" }, mode: "bot-account" }))
+    .toEqual({ messageId: await store.messages().messageIdOf(discordKey, guildRoom, "9501"), missed: [] });
+  expect(posted).toEqual([{ content: "hello" }]);
+});

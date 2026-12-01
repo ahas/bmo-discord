@@ -3,8 +3,15 @@
 
 pub mod config;
 pub mod dialect;
+pub mod env_file;
 pub mod hearing;
+pub mod pace;
+pub mod people;
+pub mod person_call;
+pub mod person_road;
+pub mod person_run;
 pub mod policy;
+pub mod private_file;
 pub mod provider;
 pub mod routes;
 pub mod seam;

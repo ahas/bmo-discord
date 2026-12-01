@@ -8,20 +8,28 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bmo_chat::{
-  ChatCapability, ChatDialect, ChatFailure, ChatHealth, ChatMembersResult, ChatModeStanding,
-  ChatNumberRange, ChatNumberRanges, ChatNumberSpace, ChatNumbering, ChatProvider, ChatReach, ChatReadMode,
-  ChatReceiver, ChatRefusal, ChatSend, ChatSendRequest, ChatSendResult, ChatVoice, ErrorCode, FileBody,
-  ProviderRoom, WireError,
+  ChatCapability, ChatContact, ChatDialect, ChatFailure, ChatHealth, ChatMembersResult,
+  ChatMessengerAccount, ChatModeStanding, ChatNumberRange, ChatNumberRanges, ChatNumberSpace,
+  ChatNumbering, ChatProvider, ChatReach, ChatReadMode, ChatReceiver, ChatRefusal, ChatSend,
+  ChatSendRequest, ChatSendResult, ChatSignIn, ChatStartRequest, ChatStartResult, ChatVoice, ErrorCode,
+  FileBody, ProviderRoom, WireError,
 };
 use tokio::task::JoinHandle;
 
 use crate::config::Config;
 use crate::dialect::DiscordMarkdown;
 use crate::hearing::{Heard, Hearing};
+use crate::person_road::PersonRoad;
 use crate::policy::{POLICY, WORDS};
 use crate::seam::{Gateway, GatewayFailure};
 
+pub mod people;
+
 pub const KEY: &str = "discord";
+
+/// The way a person's Discord account is read: the one signed in on a node of theirs, which is the only account
+/// this road reaches (docs/people.md, 「Which calls take it」).
+const ACCOUNT_WAY_NODE: &str = "node";
 
 const BOT_TOKEN_MISSING: &str = "BMO_DISCORD_TOKEN not set";
 const OWNER_UNANSWERED: &str = "the gateway has not said whether the owner's account is confirmed";
@@ -47,6 +55,8 @@ pub struct DiscordProvider {
   config: Config,
   dialect: DiscordMarkdown,
   gateway: Gateway,
+  /// The road that reaches a person's own account on their own node, where the deployment stood one up.
+  people: Option<Arc<PersonRoad>>,
   /// The gateway's last answer about its health.
   gateway_health: Arc<RwLock<GatewayHeard>>,
   /// Why the owner's account is not confirmed, from the gateway's last answer; none once it is.
@@ -59,6 +69,7 @@ pub struct DiscordProvider {
 impl DiscordProvider {
   pub fn new(config: Config, gateway: Gateway) -> Self {
     Self {
+      people: config.people.as_ref().map(|people| Arc::new(PersonRoad::configured(people))),
       config,
       dialect: DiscordMarkdown::new(),
       gateway,
@@ -190,6 +201,19 @@ impl DiscordProvider {
 
       *held = answer;
     }
+  }
+
+  /// What the two voices a person's own account speaks with wait on. Where a road stands they wait on the bot
+  /// account alone, since the road carries them from the person's own node and the bot's socket is what reads
+  /// every room; where none stands they wait on the owner's account, the only one of these the provider holds.
+  /// A voice the road can carry but this call's account cannot is refused at the call, not here: whose account a
+  /// call speaks through is the call's, not the declaration's.
+  fn person_voice_missing(&self) -> Option<String> {
+    if self.people.is_some() {
+      return self.bot_missing();
+    }
+
+    self.owner_missing()
   }
 
   /// A mode standing on its account: active where it waits on nothing, and waiting on what it does, said by
@@ -383,25 +407,55 @@ impl ChatProvider for DiscordProvider {
   /// that Discord has not accepted it; the owner's account's on the bot account's and on the gateway's
   /// confirmation of it, both read as the service runs.
   fn modes(&self) -> Vec<ChatReadMode> {
-    let owner = self.owner_missing();
+    let person = self.person_voice_missing();
 
     vec![
       // The official bot account, delivered a room's every message. What it needs besides the token is the
       // MESSAGE_CONTENT intent, which is privileged: an application that has not been given it is refused at
       // the gateway rather than quietly handed empty messages. An answer can be pinned to what it delivered.
       Self::account_mode(ChatVoice::BotAccount, self.bot_missing().as_deref(), true),
-      // The owner's own account, sending in his own words and in the agent's behind its prefix. It reads
-      // nothing itself, so nothing it delivered can be answered pinned.
-      Self::account_mode(ChatVoice::HumanReader, owner.as_deref(), false),
-      Self::account_mode(ChatVoice::HumanAvatar, owner.as_deref(), false),
+      // The owner's own account, and every person's own account the road reaches, sending in their own words and
+      // in the agent's behind its prefix. Neither reads anything of its own, so nothing they delivered can be
+      // answered pinned.
+      Self::account_mode(ChatVoice::HumanReader, person.as_deref(), false),
+      Self::account_mode(ChatVoice::HumanAvatar, person.as_deref(), false),
       Self::own_account_mode(),
     ]
   }
 
+  /// Whether the provider reaches a person's own account through the messenger account a call hands it
+  /// (bmo-chat's `docs/contract.md`, 「The account a call is for」): where the road stands, and nowhere else.
+  fn attaches_people(&self) -> bool {
+    self.people.is_some()
+  }
+
+  /// A person's Discord account is read one way only: the account signed in on a node of theirs.
+  fn account_ways(&self) -> Vec<String> {
+    if self.attaches_people() { vec![ACCOUNT_WAY_NODE.to_owned()] } else { Vec::new() }
+  }
+
+  /// What a person's own account is signed in with: the account's own token, which is the whole credential
+  /// Discord hands a client acting as that account (docs/people.md, 「The credential」).
+  fn sign_in(&self) -> Option<ChatSignIn> {
+    if !self.attaches_people() {
+      return None;
+    }
+
+    Some(ChatSignIn {
+      secret: POLICY.people.secret.clone(),
+      fields: vec![POLICY.people.token_field.clone()],
+    })
+  }
+
   /// The sends the policy lists, with `peopleTyping` and `presence` while the bot account's socket hears
-  /// each, as the gateway last answered.
+  /// each, as the gateway last answered, and a person's own listing and start where the road stands.
   fn can(&self) -> BTreeSet<ChatCapability> {
     let mut can = POLICY.can.clone();
+
+    if self.people.is_some() {
+      can.insert(ChatCapability::ContactList);
+      can.insert(ChatCapability::StartChat);
+    }
 
     if let Ok(hearing) = self.hearing.read() {
       if hearing.people_typing.heard {
@@ -481,6 +535,32 @@ impl ChatProvider for DiscordProvider {
     }
   }
 
+  /// The people one person's own account can write to; the deployment's own account has no contacts of its own
+  /// to list, since a bot account is in rooms, not in anybody's friends.
+  async fn contacts_through(
+    &self,
+    account_id: Option<i64>,
+    messenger: Option<&ChatMessengerAccount>,
+  ) -> Result<Vec<ChatContact>, ChatFailure> {
+    match messenger {
+      Some(messenger) => self.contacts_of_person(account_id, messenger).await,
+      None => Ok(Vec::new()),
+    }
+  }
+
+  /// A conversation started in a person's own account. Started in the deployment's own account, it is refused:
+  /// the channels a bot account stands in are the ones it was invited to and the one-to-ones spoken to it, and
+  /// this provider opens no new one as itself.
+  async fn start_chat(&self, request: ChatStartRequest) -> Result<ChatStartResult, ChatFailure> {
+    match request.messenger_account.as_ref() {
+      Some(messenger) => self.start_as_person(&request, messenger).await,
+      None => Ok(ChatStartResult::Refused(ChatRefusal::Platform {
+        label: self.label().to_owned(),
+        detail: POLICY.own_start.clone(),
+      })),
+    }
+  }
+
   /// The owner's room as the gateway answers it; none for an unconfigured provider, without asking.
   async fn owner_room(&self) -> Result<Option<i64>, ChatFailure> {
     if self.configured().is_some() {
@@ -504,6 +584,12 @@ impl ChatProvider for DiscordProvider {
       return Ok(ChatSendResult::Refused(ChatRefusal::NotReady {
         label: self.label().to_owned(),
       }));
+    }
+
+    // A call that acts in a person's own account is the road's, from here to the node it names: the deployment's
+    // own accounts never stand in for it (docs/people.md, 「Which calls take it」).
+    if let Some(messenger) = request.messenger_account.as_ref() {
+      return self.send_as_person(&request, messenger).await;
     }
 
     if let Some(refusal) = self.oversized(&request.send).await? {

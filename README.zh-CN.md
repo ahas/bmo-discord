@@ -41,9 +41,10 @@ receiver。所有者本人的账号在 gateway 确认之后,以 `human-reader` �
 | `gateway/` | gateway,一个 bun 包,持有机器人账号的套接字、所有者账号的令牌、REST 调用、提供方的编号存储以及生成的服务客户端(`seam.ts`),其测试位于 `gateway/tests/` |
 | `policy/` | 提供方的固定值:能力、声明 `own-account` 模式不受支持时引用的条款文字、所有者账号的发送节奏、编号所在的范围,以及方言的上限和写作说明 |
 | `lang/` | 该提供方呈现给人阅读的文字:平台标签,以及转交消息时附带的标记 |
+| `ops/` | 把带到本人节点的程序为 Linux 和 Windows 构建并放进发布版的 `person-build.sh` |
 | `tools/` | `generate.ts`,根据 `docs/openapi.json` 生成两个客户端 |
 | `deploy/` | 部署时链接的两个服务单元:Rust 服务和 bun gateway |
-| `tests/` | 服务唯一的测试入口 `tests/main.rs` 及其模块:针对替身 gateway(`stand_in.rs`)的声明、房间模式、监听、health、文档发送和成员测试 |
+| `tests/` | 服务唯一的测试入口 `tests/main.rs` 及其模块:针对替身 gateway(`stand_in.rs`)的声明、房间模式、监听、health、文档发送和成员测试、本人账号的调用测试(对本节点服务的替身),以及程序对 Discord 替身直接运行的测试和账户节律的测试 |
 | `docs/` | 关于提供方所做之事的权威说明 |
 
 根目录下有服务唯一一个包的 Cargo 清单、`testbed.toml`(testbed 关于本仓库如何测试、
@@ -58,6 +59,7 @@ receiver。所有者本人的账号在 gateway 确认之后,以 `human-reader` �
 | `docs/openapi.json` | 以 OpenAPI 3.1 描述的同一 API,两个客户端均由它生成 |
 | `docs/boundary-api.md` | 边界:提供的路由、对 receiver 一侧的调用、服务与 gateway 之间的接缝、配置和客户端 |
 | `docs/discord.md` | 提供方本身:声明、套接字、由哪个账号回应房间、动词、方言、编号和拒绝 |
+| `docs/people.md` | 本人自己的 Discord 账号:哪些调用使用它,带到该节点的程序,本人设定的凭证,账户的节律,该房间和人的编号,以及从套接字回来的消息 |
 | `PERSONAL-DATA.md` | 绝不能出现在这里的个人数据,以及守住这一点的检查 |
 
 ## 版本

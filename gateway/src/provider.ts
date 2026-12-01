@@ -9,6 +9,9 @@
 // for in the developer portal; without it the gateway refuses the connection outright and says so
 // (`gateway.ts`). The owner's own account, where its token is set, sends in the `human-reader` and
 // `human-avatar` voices at the provider's pace and reads nothing (docs/discord.md, 「The owner's account」).
+// Every other person's own account sends through the service, which runs the call on that person's node: this
+// process makes none of those calls and holds their numbers, the accounts the road speaks through and the marks
+// their lines carry (docs/people.md, 「Numbers」).
 //
 // Ids: a channel, a person and a message are all snowflakes — 64-bit numbers above what a number
 // holds exactly — so the store numbers all three itself and the platform's ids stay strings.
@@ -43,6 +46,9 @@ const can = new Set(discordPolicy.can);
 
 // The kinds the owner's account sends: words and the typing state.
 const ownerKinds = new Set(["text", "edit", "typing"]);
+
+// The mark a room's native id carries where it is one person's own one-to-one.
+const personMark = discordPolicy.people.mark;
 
 // A send through the owner's account whose message has not yet been answered with its id: the nonce it went
 // with, and its channel and words, which is how its echo is known should the socket bring it back first.
@@ -86,6 +92,26 @@ export function prefixFor(voice: ChatVoice, request: ChatSendRequest): string | 
 
 async function roomOf(chatId: number): Promise<string | null> {
   return await chatMachine()?.archive.providerNumbers().providerRoom(discordKey, chatId) ?? null;
+}
+
+// The native id a person's own one-to-one is numbered under: the policy's mark, the account, a colon, then the
+// channel (docs/people.md, 「Numbers」).
+function personNativeId(account: string, channel: string): string {
+  return `${personMark}${account}:${channel}`;
+}
+
+// The account and the channel a native id names where it is one person's own one-to-one, or null where it is a
+// room the bot account's socket reads. Only an account written as a number is one the road speaks through.
+function personPartsOf(native: string): { account: string; channel: string } | null {
+  if (!native.startsWith(personMark)) {
+    return null;
+  }
+
+  const written = native.slice(personMark.length);
+  const split = written.indexOf(":");
+  const account = split === -1 ? "" : written.slice(0, split);
+
+  return /^\d+$/.test(account) ? { account, channel: written.slice(account.length + 1) } : null;
 }
 
 // What a message that carried a file says in the record. This provider declares no `fetchMedia`, so
@@ -173,6 +199,14 @@ async function ownerSendOf(archive: Store, chatId: number, message: DiscordMessa
   return voice !== null && isOwnerVoice(voice) ? voice : null;
 }
 
+// The voice a message a person's own account wrote went out in, where the road sent it: the mark the service
+// leaves at the gateway with the call's answer (docs/people.md, 「What comes back down the socket」).
+async function personSendOf(archive: Store, chatId: number, message: DiscordMessage): Promise<ChatVoice | null> {
+  const voice = await archive.messages().personSendVoice(discordKey, chatId, message.messageId);
+
+  return voice === "human-reader" || voice === "human-avatar" ? voice : null;
+}
+
 // Who the agent is in a room: the bot account, which answers every room.
 async function identityIn(archive: Store, discord: DiscordConfig): Promise<number | null> {
   const id = agentAccountId(discord);
@@ -252,19 +286,31 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
     await archive.chats().markOwnerHeard(discordKey, chatId);
   }
 
-  // A line of the avatar's: one it sent, or one from the owner's account whose typed words begin with a learnt
-  // mark. It is the agent's, handed over under the room's identity with its words as they stand, the tag on; with
-  // no bot account there is no identity to hand it under, and it stays the owner's account's line.
+  // An account the person road speaks through, the owner's account besides: its line is this provider's own
+  // where the road marked it or it begins with a learnt mark, and otherwise that person's own words, filed
+  // under their number like any other member's. Only the owner's account shows a room is one it is in.
+  const fromPerson = !fromOwner && message.authorId !== "" && await archive.chats().personAccount(discordKey, message.authorId);
+  const personSent = fromPerson ? await personSendOf(archive, chatId, message) : null;
+  // The voice this line went out in through an account this provider sends through, where it did.
+  const sentVoice: ChatVoice | null = ownerSent ?? personSent;
+
+  // A line of the avatar's: one it sent, or one from an account it speaks through whose typed words begin with
+  // a learnt mark. It is the agent's, handed over under the room's identity with its words as they stand, the
+  // tag on; with no bot account there is no identity to hand it under, and it stays that account's own line.
   const identity = await identityIn(archive, discord);
   const avatarLine = identity !== null
-    && (ownerSent === "human-avatar" || (fromOwner && archive.avatarMarks().leading(message.text) !== null));
+    && (sentVoice === "human-avatar" || ((fromOwner || fromPerson) && archive.avatarMarks().leading(message.text) !== null));
 
-  if (avatarLine && ownerSent === null) {
-    await archive.messages().markOwnerSend(discordKey, chatId, message.messageId, "human-avatar");
+  if (avatarLine && sentVoice === null) {
+    if (fromPerson) {
+      await archive.messages().markPersonSend(discordKey, chatId, message.messageId, "human-avatar");
+    } else {
+      await archive.messages().markOwnerSend(discordKey, chatId, message.messageId, "human-avatar");
+    }
   }
 
   const own = (message.authorId !== "" && message.authorId === agentAccountId(discord))
-    || ownerSent !== null
+    || sentVoice !== null
     || avatarLine;
   const writerId = fromOwner
     ? await ownerNumber(archive, discord)
@@ -282,7 +328,7 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
     message: {
       origin,
       senderId: avatarLine ? identity : writerId,
-      senderName: avatarLine || (own && ownerSent !== "human-reader") ? senderName() : message.authorName,
+      senderName: avatarLine || (own && sentVoice !== "human-reader") ? senderName() : message.authorName,
       sentAt: message.sentAt,
       text: wordsOf(message),
       replyToMessageId: message.replyToId === null
@@ -290,7 +336,7 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
         : await archive.messages().messageIdOf(discordKey, chatId, message.replyToId),
       via: discordKey,
       album: null,
-      mode: avatarLine ? "human-avatar" : ownerSent ?? account.voice,
+      mode: avatarLine ? "human-avatar" : sentVoice ?? account.voice,
       context: {
         senderUsername: message.authorName,
         spokenText: message.text,
@@ -413,7 +459,47 @@ let socketRuns = false;
 // Whether the session the socket runs asked for the presence intent.
 let sessionPresence = false;
 
-// What the gateway's routes ask of the provider (docs/api.md, 「Rooms」, 「Sends」 and 「Health」).
+// What a room's number stands for on Discord (docs/api.md, 「A person's account」): the channel it is, whose
+// person road's own one-to-one it is where it is one, and the platform's own id of the message number the call
+// named, where the store holds one.
+export interface RoomChannel {
+  channelId: string;
+  personAccount: number | null;
+  messageId: string | null;
+}
+
+// One Discord account and the number this provider gives the person it is.
+export interface PersonNumber {
+  user: string;
+  number: number;
+}
+
+// One person's own one-to-one, named by its channel, the account it is with and the name its room is titled by.
+export interface PersonRoomAsk {
+  channel: string;
+  user: string;
+  title: string;
+}
+
+// One person's own one-to-one as the store numbers it, and the person it is private to.
+export interface PersonRoomHeld {
+  channel: string;
+  roomId: number;
+  privateTo: number | null;
+}
+
+// A line that went out through a person's own Discord account: the room it went into, the message Discord made,
+// the voice it went in, the account it went out in, and the mark an agent's line went behind.
+export interface PersonSend {
+  roomId: number;
+  message: string | null;
+  voice: string;
+  account: string;
+  prefix: string | null;
+}
+
+// What the gateway's routes ask of the provider (docs/api.md, 「Rooms」, 「Sends」, 「Health」 and
+// 「A person's account」).
 export interface DiscordProvider {
   key: string;
   configured(): string | null;
@@ -421,6 +507,10 @@ export interface DiscordProvider {
   start(deps: { archive: Store; service: Service }): void;
   stop(): void;
   room(chatId: number): Promise<ProviderRoom | null>;
+  roomChannel(chatId: number, messageId?: number | null): Promise<RoomChannel | null>;
+  people(users: string[], numbers: number[]): Promise<{ people: PersonNumber[] }>;
+  personRooms(account: number, rooms: PersonRoomAsk[]): Promise<{ rooms: PersonRoomHeld[] }>;
+  personSend(request: PersonSend): Promise<{ messageId: number | null }>;
   ownerRoom(): Promise<number | null>;
   ownerAccount(): OwnerConfirmation;
   hearing(): { peopleTyping: Heard; presence: Heard };
@@ -577,6 +667,23 @@ export const discordProvider: DiscordProvider = {
     }
 
     const { archive } = machine;
+    // A person's own one-to-one: the bot account is not in the channel, so the room has no identity there and
+    // the bot's voice says nothing in it (docs/people.md, 「Numbers」).
+    const person = await archive.chats().personRoom(discordKey, chatId);
+
+    if (person !== null) {
+      const parts = personPartsOf(channel);
+
+      return {
+        id: chatId,
+        owns: true,
+        identity: null,
+        kind: "group",
+        privateTo: person.senderId,
+        title: person.title === "" ? await roomTitle(parts?.channel ?? channel) : person.title,
+        modes: ["human-reader", "human-avatar"],
+      };
+    }
 
     return {
       id: chatId,
@@ -587,6 +694,112 @@ export const discordProvider: DiscordProvider = {
       title: await roomTitle(channel),
       modes: await voicesIn(archive, discord, chatId),
     };
+  },
+
+  // The channel a room's number stands for, whose person road's own one-to-one it is where it is one, and the
+  // platform's own id of the message number the call named, where the store holds one. Null where the number is
+  // none of this provider's rooms. Nothing of it is asked of Discord (docs/api.md, 「A person's account」).
+  async roomChannel(chatId, messageId = null) {
+    const native = await roomOf(chatId);
+
+    if (native === null) {
+      return null;
+    }
+
+    const machine = chatMachine();
+    const held = messageId === null || machine === null
+      ? null
+      : await machine.archive.messages().nativeMessageId(discordKey, chatId, messageId);
+    const person = personPartsOf(native);
+
+    return person === null
+      ? { channelId: native, personAccount: null, messageId: held }
+      : { channelId: person.channel, personAccount: Number(person.account), messageId: held };
+  },
+
+  // The number of each Discord account named, given on first sight as the socket gives one, and the account
+  // behind each number named. A number no account holds names nobody and is left out of the answer.
+  async people(users, numbers) {
+    const machine = chatMachine();
+
+    if (machine === null) {
+      throw notReady();
+    }
+
+    const { archive } = machine;
+    const pairs = new Map<string, number>();
+
+    for (const user of users) {
+      if (!pairs.has(user)) {
+        pairs.set(user, await archive.providerNumbers().providerSenderId(discordKey, user));
+      }
+    }
+
+    for (const number of numbers) {
+      const user = await archive.providerNumbers().personNative(discordKey, number);
+
+      if (user !== null && !pairs.has(user)) {
+        pairs.set(user, number);
+      }
+    }
+
+    return { people: [...pairs].map(([user, number]) => ({ user, number })) };
+  },
+
+  // A person's own one-to-ones numbered under the native id each is known by, each beside the person it is
+  // private to and titled by the name newly named. A channel already numbered keeps its number
+  // (docs/people.md, 「Numbers」).
+  async personRooms(account, rooms) {
+    const machine = chatMachine();
+
+    if (machine === null) {
+      throw notReady();
+    }
+
+    const { archive } = machine;
+    const spoken = String(account);
+    const held: PersonRoomHeld[] = [];
+
+    for (const room of rooms) {
+      const privateTo = await archive.providerNumbers().providerSenderId(discordKey, room.user);
+      const roomId = await archive.providerNumbers().providerChatId(discordKey, personNativeId(spoken, room.channel), room.title);
+
+      await archive.chats().setPersonRoom(discordKey, roomId, spoken, privateTo, room.title);
+      held.push({ channel: room.channel, roomId, privateTo });
+    }
+
+    return { rooms: held };
+  },
+
+  // A line that went out through a person's own account: its mark learnt, the account written down as one the
+  // road speaks through, and the message marked as this provider's own — the same mark a send through the
+  // owner's account leaves — answered with the number it is numbered under.
+  async personSend(request) {
+    const machine = chatMachine();
+
+    if (machine === null) {
+      throw notReady();
+    }
+
+    const { archive } = machine;
+
+    if (request.prefix !== null) {
+      archive.avatarMarks().learn(request.prefix);
+    }
+
+    if (request.account !== "") {
+      await archive.chats().markPersonAccount(discordKey, request.account);
+    }
+
+    if (request.message === null) {
+      return { messageId: null };
+    }
+
+    const messageId = await archive.messages().assignMessageId(discordKey, request.roomId, request.message);
+
+    await archive.messages().markPersonSend(discordKey, request.roomId, request.message, request.voice);
+
+    return { messageId };
   },
 
   // The owner's one-to-one with the agent, where the settings name the channel. A DM channel says it is a
@@ -627,6 +840,12 @@ export const discordProvider: DiscordProvider = {
 
     if (channelId === null) {
       throw platformRefusal(`There is no room ${request.roomId}.`);
+    }
+
+    // A person's own one-to-one: no socket of this provider stands in that channel, so no send this gateway
+    // performs goes into it, whoever the voice it names (docs/people.md, 「Numbers」).
+    if (await archive.chats().personRoom(discordKey, request.roomId) !== null) {
+      throw platformRefusal(`Room ${request.roomId} is a person's own one-to-one, which that person's own account speaks in alone.`);
     }
 
     // The voice this send speaks with — the one it names, else the room's, else the bot's — and the account

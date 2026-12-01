@@ -7,15 +7,27 @@ use std::collections::BTreeSet;
 
 use axum::Router;
 use axum::routing::get;
-use bmo_chat::{ChatCapability, ChatModeStanding, ChatProvider, ChatReadMode, ChatVoice};
+use bmo_chat::{
+  ChatAccountWay, ChatCapability, ChatMessengerAccount, ChatModeStanding, ChatProvider, ChatReadMode,
+  ChatVoice,
+};
 use bmo_discord::policy::POLICY;
 use bmo_discord::provider::DiscordProvider;
 use serde_json::json;
 
-use crate::stand_in::{gateway, provider};
+use crate::stand_in::{Road, closed_port, gateway, provider, provider_over};
 
 /// A port nothing answers on: the declaration's own tests call no gateway.
 const NO_GATEWAY: u16 = 9;
+
+/// The messenger account a person sets: a node of their own.
+fn messenger() -> ChatMessengerAccount {
+  ChatMessengerAccount {
+    mode: ChatAccountWay::Node,
+    handle: None,
+    node: Some("person-pc".to_owned()),
+  }
+}
 
 fn mode(provider: &DiscordProvider, voice: ChatVoice) -> ChatReadMode {
   provider
@@ -154,4 +166,62 @@ fn the_declaration_carries_four_modes_and_ten_capabilities_without_a_room_list()
   );
   assert_eq!(declaration.can, can);
   assert!(provider.undeclared(ChatCapability::RoomList).is_some());
+}
+
+#[tokio::test]
+async fn a_person_road_declares_the_account_ways_the_credential_and_the_two_calls() {
+  let holding = Road::new("declared", Some("a-token-for-tests"), b"program");
+  let provider = provider_over(true, NO_GATEWAY, Some(holding.people(closed_port(), "http://127.0.0.1:9")));
+
+  assert!(provider.attaches_people());
+  assert_eq!(provider.account_ways(), vec!["node".to_owned()]);
+  let sign_in = provider.sign_in().expect("the road declares what a person's account is opened with");
+  assert_eq!(sign_in.secret, POLICY.people.secret);
+  assert_eq!(sign_in.fields, vec![POLICY.people.token_field.clone()]);
+
+  let can = provider.can();
+
+  assert!(can.contains(&ChatCapability::ContactList) && can.contains(&ChatCapability::StartChat));
+  assert!(provider.undeclared(ChatCapability::ContactList).is_none());
+}
+
+#[tokio::test]
+async fn no_person_road_declares_none_of_them() {
+  let provider = provider(true, NO_GATEWAY);
+
+  assert!(!provider.attaches_people());
+  assert!(provider.account_ways().is_empty());
+  assert!(provider.sign_in().is_none());
+  assert!(provider.undeclared(ChatCapability::ContactList).is_some());
+  assert!(provider.undeclared(ChatCapability::StartChat).is_some());
+  assert!(
+    provider.unattached(Some(&messenger())).is_some(),
+    "a call carrying one is refused before the provider"
+  );
+  assert!(provider.unattached(None).is_none());
+}
+
+#[tokio::test]
+async fn the_two_voices_stand_with_the_road_though_no_owner_account_is_confirmed() {
+  let holding = Road::new("voices", Some("a-token-for-tests"), b"program");
+
+  // The gateway asked about an owner's account it has never confirmed, and a road standing in its place.
+  for (bot_token, people) in [(true, true), (false, true), (true, false)] {
+    let provider = provider_over(
+      bot_token,
+      NO_GATEWAY,
+      people.then(|| holding.people(closed_port(), "http://127.0.0.1:9")),
+    );
+    let standing = mode(&provider, ChatVoice::HumanReader).standing;
+
+    assert_eq!(
+      standing,
+      if bot_token && people { ChatModeStanding::Active } else { ChatModeStanding::Inactive },
+      "the voice stands where the bot account does and either an owner's account is confirmed or a road stands"
+    );
+  }
+
+  let unconfirmed = provider(true, owner_account(false, Some("the owner set no token")).await);
+
+  assert_eq!(owner_modes(&unconfirmed).0, ChatModeStanding::Inactive);
 }

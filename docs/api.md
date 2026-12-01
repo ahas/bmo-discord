@@ -24,14 +24,16 @@ here exactly as they state them.
 The provider declares `text`, `replyTo`, `photo`, `document`, `sticker`, `reaction`, `pin`, `typing`, `edit` and
 `memberList`;
 `peopleTyping` while the bot account's socket runs, and `presence` while it runs with the presence intent
-granted (`docs/discord.md`, 「Typing and presence」).
+granted (`docs/discord.md`, 「Typing and presence」); and `contactList` and `startChat` while the person road
+stands, since a person's own account is the only one this provider lists contacts for or starts a conversation in
+(`docs/people.md`, 「Which calls take it」).
 It declares no `fetchMedia`, no `avatars`, no `history`, no `roomList` and no album, audio, voice or delete
 send, so the base refuses those before this provider is asked.
 
 Its `bot-account` mode is active where the bot token is set and the gateway does not answer that Discord has
-not accepted it, and its `human-reader` and `human-avatar` modes, the owner's account sending, while the
-bot account's is and the gateway has confirmed the owner's account with its own call; each is inactive
-otherwise, saying what it waits on. Its `own-account` mode is declared `unsupported`, with Discord's
+not accepted it, and its `human-reader` and `human-avatar` modes — the owner's account sending, and every
+person's own account the road reaches — while the bot account's is and either the gateway has confirmed the
+owner's account with its own call or the person road stands; each is inactive otherwise, saying what it waits on. Its `own-account` mode is declared `unsupported`, with Discord's
 terms as the reason (`docs/discord.md`, 「The declaration」).
 
 ## The wire
@@ -128,10 +130,19 @@ its own; with no bot token set it holds no members and does not ask the gateway.
 A `typing` send that names an `accountId` is refused `platform`: a person's typing goes only in their own
 voice, and this provider types only as the bot account and the owner's account.
 
-The provider holds the owner's account alone and attaches no person's own messenger account, so a send, a
-start or a listing of contacts that carries a person's messenger account (`messengerAccount`, bmo-chat's
-`docs/contract.md`, "The account a call is for") is refused `platform` by bmo-chat before the provider is asked; a
-call that carries none is taken as for the owner's account, as every call is.
+The provider attaches a person's own messenger account (`messengerAccount`, bmo-chat's `docs/contract.md`,
+"The account a call is for") where the person road stands, and then a send, a start or a listing that carries one
+acts in that person's own account on the node it names (`docs/people.md`, 「Which calls take it」). Where the road
+does not stand the provider attaches none, and bmo-chat refuses such a call before the provider is asked; a call
+that carries no messenger account is the deployment's own account's, as every call is.
+
+A send that carries a person's messenger account is `text` alone, in `human-reader` or `human-avatar`; every
+other kind is refused `platform` with the road's `person_verb`. Its `replyToMessageId` is aimed the way the
+owner's account's is, and a target the store holds no number for is refused. What went out is answered with the
+number this provider gives the message, and the account it went out in is written down at the gateway, so the
+line read back down the bot account's socket is known (`docs/people.md`, 「What comes back down the socket」). A
+send into a room that is another person's own one-to-one is refused `platform`; so is a send into such a room
+that carries no messenger account, whoever the voice it names.
 
 A send whose `mode` names `human-reader` or `human-avatar` goes out through the owner's account, at the
 provider's pace, in a room that account answers, and only as `text`, `edit` or `typing`. `prefix` belongs to the
@@ -145,6 +156,32 @@ whose `mode` names `own-account`, or a voice whose account is not held, is refus
 A document's `bytes` come inline, as base64, or, in a multipart send, as a part (bmo-chat's `docs/protocol.md`,
 「Files carried as parts」). A document larger than the dialect's `fileBytes`, 25 MiB, is refused `platform`
 before its bytes are read.
+
+## A person's account
+
+The person road's calls. Every one of them is the service asking the gateway for a number it holds, since the
+gateway is what numbers this provider's rooms, people and messages (`docs/discord.md`, 「Numbering」); none of
+them asks Discord anything.
+
+| Route | Body or query | Answers |
+|---|---|---|
+| `GET /rooms/{roomId}/channel` | query `messageId` (optional) | `channelId` (the channel the number stands for), `personAccount` (whose own one-to-one it is, null where it is a room the socket reads) and `messageId` (the platform's own id of the message number the query names, null where the store holds none). 404 `not-found` where the number is not one of this provider's rooms |
+| `POST /people` | `users` (the Discord accounts to number) and `numbers` (the numbers to read back to accounts), either list empty | `people`, each `user` and `number`, one pair for every account named and every number named; an account never numbered before is given its number now |
+| `POST /person-rooms` | `account` and `rooms`, each `channel`, `user` and `title` | `rooms`, each `channel`, `roomId` and `privateTo` (the person the one-to-one is private to, null where the account names none this provider knows) |
+| `POST /person-sends` | `roomId`, `message` (the id Discord made, null where it gave none), `voice`, `account` (the Discord account it went out in) and `prefix` (the mark an agent's line went behind, null in the person's own voice) | `messageId`, the number this provider gives that message, null where Discord gave it none |
+
+- **`personAccount` is read from the room's native id**, which is `person:<account>:<channel>` for a person's own
+  one-to-one and a bare channel id for every other room; the channel `channelId` answers with is the channel
+  itself either way, so the road never reads an id of this repository's making.
+- **A person's own one-to-one is a room of its own**: one-to-one, private to the person its other party is
+  numbered as, answered in `human-reader` and `human-avatar` alone, with no identity — the bot account is not in
+  the channel, so it neither reads it nor speaks in it (`docs/people.md`, 「Numbers」). `GET /rooms/{roomId}`
+  answers such a room the same way, and `POST /sends` refuses it whoever the voice.
+- **`POST /person-rooms` numbers or reads, and never both twice**: the room a channel already has is answered
+  with the number it holds, its title written over where one is newly named.
+- **`POST /person-sends` marks the message as one this provider sent** — the same mark a send through the owner's
+  account leaves — and where a `prefix` comes it is learnt, and the account written down as one the road speaks
+  through, which is what lets a line of the agent's be known as the agent's read back down the socket.
 
 ## Messages
 

@@ -7,5 +7,8 @@ mod health;
 mod hearing;
 mod language;
 mod members;
+mod pace;
+mod people;
+mod person_run;
 mod room_modes;
 mod stand_in;

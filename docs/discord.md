@@ -1,6 +1,9 @@
 # Discord
 
-The Discord chat provider: one chat provider like the others, and the one with the most verbs. It listens on
+The Discord chat provider: one chat provider like the others, and the one with the most verbs. The deployment's
+own account is the bot's; the platform administrator's own account and every other person's account are reached
+as their own — his through the settings that stand the owner's road up here, theirs through a node of their own
+(`docs/people.md`). It listens on
 a gateway socket it opens itself and speaks over Discord's REST API, with no vendor library in between: what a
 library would do here is the gateway's own hundred lines plus everything this provider does not use. The
 routes, the seam and the settings are in `docs/boundary-api.md`; this document is what the provider is, how it
@@ -33,7 +36,7 @@ is set up and what it can do.
 | `key` | `discord` |
 | `label` | the platform's name in the deployment's language pack (「Language」) |
 | `configured` | null where `BMO_DISCORD_TOKEN` is set, else the sentence naming it |
-| `can` | `text`, `replyTo`, `photo`, `document`, `sticker`, `reaction`, `pin`, `typing`, `edit` and `memberList`, as `policy/discord.toml` lists them; `peopleTyping` while the bot account's socket runs, and `presence` while it runs with the presence intent granted (「Typing and presence」) |
+| `can` | `text`, `replyTo`, `photo`, `document`, `sticker`, `reaction`, `pin`, `typing`, `edit` and `memberList`, as `policy/discord.toml` lists them; `peopleTyping` while the bot account's socket runs, and `presence` while it runs with the presence intent granted (「Typing and presence」); `contactList` and `startChat` while the person road stands, which are a person's own account's calls (`docs/people.md`, 「Which calls take it」) |
 | `dialect` | `discord-markdown` (「The dialect」) |
 | `shows` | null |
 | `numbering` | `assigned` for rooms, people and messages, with the rooms' and people's ranges declared (「Numbering」) |
@@ -42,14 +45,15 @@ is set up and what it can do.
 The modes. The bot account's stands on its token: the service reads the setting as it starts, so a token put in
 place stands the mode up with the next start, and the gateway reads it each time it opens its socket or sends.
 While the gateway answers that Discord has not accepted the token, the mode waits on that (「The bot token」).
-The two on the owner's account stand on the gateway having confirmed that account with its own call, which the
-service reads from the gateway as it runs (「The owner's account」).
+The two on an account that is a person's own stand on the gateway having confirmed the owner's account with its
+own call, or on the person road standing (「The owner's account」, `docs/people.md`): a voice that stands on the
+road alone is refused at the call, not here, since whose account a call speaks through is the call's own.
 
 | Voice | Reach | Standing | `canReplyTo` |
 |---|---|---|---|
 | `bot-account` | `all-messages` | active when `BMO_DISCORD_TOKEN` is set and the gateway does not answer that Discord has not accepted it | true |
-| `human-reader` | `all-messages` | active when `bot-account` is and the gateway has confirmed the owner's account | false |
-| `human-avatar` | `all-messages` | active when `bot-account` is and the gateway has confirmed the owner's account | false |
+| `human-reader` | `all-messages` | active when `bot-account` is and either the gateway has confirmed the owner's account or the person road stands | false |
+| `human-avatar` | `all-messages` | active when `bot-account` is and either the gateway has confirmed the owner's account or the person road stands | false |
 | `own-account` | `all-messages` | `unsupported` | false |
 
 An inactive mode's reason says what it waits on: the bot token where it is missing, what the gateway answered
@@ -58,10 +62,11 @@ confirmation answered.
 
 - **The bot account reads every room.** It is the one account the provider holds a socket for, and every
   message a room says, the owner's among them, is delivered on it.
-- **`human-reader` and `human-avatar` are the owner's account, sending.** They stand on the bot account too,
-  since what they say is read back on its socket, and on the owner's account being confirmed. They read nothing
-  of their own, so neither delivers a message an answer could be pinned to. What they send, and in which rooms,
-  is 「The owner's account」.
+- **`human-reader` and `human-avatar` are an account that is a person's own, sending.** They stand on the bot
+  account too, since what they say is read back on its socket, and on the owner's account being confirmed or a
+  person road standing. They read nothing of their own, so neither delivers a message an answer could be pinned
+  to. What the owner's account sends, and in which rooms, is 「The owner's account」; what a person's own account
+  sends is `docs/people.md`.
 - **`own-account` is `unsupported`.** It would run on an account made for the agent, which Discord's terms
   forbid automating and which nobody here has decided to risk; its reason is the terms' own words, as
   `policy/discord.toml` holds them, and no setting makes it active.
@@ -309,6 +314,12 @@ flowchart TD
   platform for the channel, once a run for each such channel, and a channel whose type is a DM writes down
   its recipient as the person it is with. A guild channel is nobody's.
 - **The owner's words** are filed under the person numbered for `BMO_DISCORD_OWNER_ID`.
+- **A room, a person and a message are numbered in one place, whichever road came to it first.** The gateway's
+  store gives the numbers, and the road that reaches a person's own account asks it for them across the seam: the
+  channel behind a room, the number of a Discord account and the account behind a number, a room for a person's
+  own one-to-one, and the number of a line that went out through one (`docs/people.md`, 「Numbers」). A person's
+  one-to-one is numbered under the native id `person:<account>:<channel id>`, which is the shape that keeps it
+  from ever being taken for a channel the bot account stands in.
 
 ## What a message carries
 
@@ -355,6 +366,7 @@ Every refusal is a bmo-chat refusal code with its English sentence, answered wit
 | a sticker the pairing does not hold | `platform` | "No sticker is paired with {emoji}." |
 | a document larger than the dialect's `fileBytes` | `platform` | "The file is {size} bytes, and Discord takes at most {limit}." |
 | a send the declaration does not carry | `unsupported-capability` | |
+| a call carrying a person's messenger account | as `docs/people.md` states them | the road's own sentences, from `policy/discord.toml` |
 
 With no token set the provider is not configured, yet its health is ready, so the service answers what the
 base would otherwise turn away as not ready itself, without asking the gateway: a send is refused `not-ready`,
@@ -362,6 +374,7 @@ a room is none this provider owns, a room's members are not held, and the owner 
 
 ## Tests
 
+The person road's own tests are `docs/people.md`, 「Tests」.
 The health test holds the service's health: ready with no bot token, its reason naming the missing setting and
 every mode down, with a send, a room and the owner answered as an unconfigured provider answers them without
 asking the gateway; ready once a stand-in gateway answers ready with the token set; and not ready, with the
@@ -369,7 +382,8 @@ asking the gateway; ready once a stand-in gateway answers ready with the token s
 declaration test holds the modes and the capabilities the service declares: `bot-account` active when its
 token is set, `human-reader` and `human-avatar` active once the gateway has confirmed the owner's account and
 inactive saying what they wait on otherwise, `own-account` unsupported with the terms' words whatever is set,
-and the ten capabilities, read from a stand-in gateway's answer about the owner's account. The members test
+and the ten capabilities, read from a stand-in gateway's answer about the owner's account, with what the person
+road adds to the declaration and what the two person voices wait on (`docs/people.md`, 「Tests」). The members test
 holds a room's members as a stand-in gateway lists them, its `not-found` passed on with the gateway's reason,
 and an unconfigured provider holding none without asking the gateway. The hearing test
 holds `peopleTyping` and `presence` declared as a stand-in gateway answers it hears each, and the service

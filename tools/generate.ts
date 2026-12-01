@@ -123,6 +123,56 @@ function rustMethod(operation: Operation): string {
 `;
   }
 
+  if (operation.name === "roomChannel") {
+    return `  /// The channel a room's number stands for, whose person road's own one-to-one it is where it is one, and
+  /// the platform's own id of the message number the call named, where the store holds one.
+  pub async fn room_channel(
+    &self,
+    room_id: i64,
+    message_id: Option<i64>,
+  ) -> Result<${operation.answer}, GatewayFailure> {
+    let route = match message_id {
+      Some(message_id) => format!("/rooms/{room_id}/channel?messageId={message_id}"),
+      None => format!("/rooms/{room_id}/channel"),
+    };
+
+    self.call(Method::${operation.method}, &route, None::<&()>).await
+  }
+`;
+  }
+
+  if (operation.name === "people") {
+    return `  /// The numbers of the Discord accounts the call names, and the accounts behind the numbers it names.
+  pub async fn people(&self, body: &${operation.request}) -> Result<${operation.answer}, GatewayFailure> {
+    self.call(Method::${operation.method}, "${path}", Some(body)).await
+  }
+`;
+  }
+
+  if (operation.name === "personRooms") {
+    return `  /// A person's own one-to-ones numbered, each beside the person it is private to.
+  pub async fn person_rooms(
+    &self,
+    body: &${operation.request},
+  ) -> Result<${operation.answer}, GatewayFailure> {
+    self.call(Method::${operation.method}, "${path}", Some(body)).await
+  }
+`;
+  }
+
+  if (operation.name === "personSend") {
+    return `  /// A line that went out through a person's own account: written down as one this provider sent, with the
+  /// account it went out in and the mark it went behind, and answered with the number the message is numbered
+  /// under.
+  pub async fn person_send(
+    &self,
+    body: &${operation.request},
+  ) -> Result<${operation.answer}, GatewayFailure> {
+    self.call(Method::${operation.method}, "${path}", Some(body)).await
+  }
+`;
+  }
+
   throw new Error(`No Rust client template for ${operation.name}, from docs/openapi.json.`);
 }
 
@@ -138,6 +188,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::hearing::Hearing;
+use crate::people::{
+  PeopleAnswer, PeopleAsk, PersonRoomsAnswer, PersonRoomsAsk, PersonSend, PersonSendAnswer, RoomChannel,
+};
 
 /// The gateway at its loopback port, behind the route token.
 #[derive(Clone)]

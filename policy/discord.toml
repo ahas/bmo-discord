@@ -5,12 +5,17 @@ can = ["text", "replyTo", "photo", "document", "sticker", "reaction", "pin", "ty
 
 # Discord's terms forbid automating a user account. `own-account`, on an account made for the agent, is declared
 # unsupported with the terms' own words as its reason; the owner's own account runs on his own settings and at
-# his own risk (docs/discord.md, 「The owner's account」).
+# his own risk, and a person's own account the same way on his own token (docs/discord.md, 「The owner's
+# account」, docs/people.md, 「Whose decision it is」).
 user_accounts = "Automating normal user accounts (generally called \"self-bots\") outside of the OAuth2/bot API is forbidden, and can result in an account termination if found."
 
 # The least time, in milliseconds, between one call on the owner's account ending and the next starting, where
 # `BMO_DISCORD_OWNER_PACE_MS` does not name one.
 owner_pace_ms = 2000
+
+# A conversation started in the deployment's own account, which this provider never is: a bot account speaks in
+# the channels it was invited to, and opens no new one as itself (docs/people.md, 「Which calls take it」).
+own_start = "Discord starts a conversation in a person's own account alone, never in its own."
 
 # How often, in milliseconds, the gateway confirms the owner's account with Discord after the first time, as it
 # starts (docs/discord.md, 「The owner's account」).
@@ -47,3 +52,41 @@ text_limit = 2000
 album_photos = 10
 file_bytes = 26214400
 writing = "This room reads markdown itself: bold, italic, strikethrough, spoilers, inline code, code blocks and quotes all show as marks, and nothing is converted or escaped on the way out. Nothing is folded here, and a message longer than two thousand characters goes out as consecutive messages."
+
+# The person road (docs/people.md): the credential a person sets for their own account, the program carried to
+# their node, the pace one account's writes keep, and what a call that cannot go answers.
+[people]
+# The secret in the person's own secret space their token stands in, and the field of it the road reads.
+secret = "discord-sign-in"
+token_field = "token"
+# The mark a room's native id carries where it is one person's own one-to-one: the mark, the account, a colon,
+# then the channel.
+mark = "person:"
+# The folder the program and the accounts' folders stand in on a node, under its local application data on
+# Windows and under ~/.local/share on Linux.
+folder = "bmo-discord"
+program_linux = "discord-person"
+program_windows = "discord-person.exe"
+# The file in an account's folder each run writes its answer to, read back where the node cut the output short.
+answer_file = "answer.json"
+# The REST address a person's calls go to where `BMO_DISCORD_API_URL` names none, and the client name they are
+# made as where `BMO_DISCORD_CLIENT_NAME` names none.
+api_url = "https://discord.com/api/v10"
+client = "bmo-discord"
+# The pace of one account: no write begins sooner than this after that account's last ended, and no more than
+# this many of them run in a rolling minute.
+write_gap_ms = 2000
+writes_per_minute = 6
+
+person_node = "Discord reads a person's own account through a node of theirs: set the messenger account to a node."
+person_road = "Discord holds its own account alone: no person road stands until its node settings are set."
+person_verb = "A person's own Discord account sends words alone."
+person_room = "Room {room} is a person's own one-to-one and takes sends through that person's messenger account alone."
+sign_in_unreadable = "The Discord sign-in of account {account} could not be read ({why}); set the account's token in the messenger account."
+sign_in_missing = "The Discord sign-in of account {account} names no {field}; set the account's token in the messenger account."
+node_failed = "The Discord program could not run on node {node}: {why}"
+no_answer = "The Discord program on node {node} ended without an answer (exit {exit}): {said}"
+token_refused = "Discord will not take this account's token, or will not let it write here ({status}): {said}"
+discord_refused = "Discord refused the call ({status}): {said}"
+discord_failed = "Discord could not be reached, or answered a failure of its own: {why}"
+rate_limited = "Discord rate-limited this account for {seconds} seconds: {said}"

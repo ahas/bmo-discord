@@ -19,10 +19,17 @@ The provider is two processes of one repository:
 flowchart LR
   Rx[the receiving side] -->|provider routes| S[service]
   S -->|messages, typing marks, presence| Rx
-  S -->|seam: health, hearing, sends, rooms, owner| G[gateway]
+  S -->|seam: health, hearing, sends, rooms, owner, numbers| G[gateway]
   G -->|seam: messages, typing marks, presence| S
   G -->|gateway socket, REST| DC[Discord]
+  S -->|target, runs, file| N[node service]
+  N -->|hub| P[discord-person on a person's node]
+  P -->|REST as the person's account| DC
 ```
+
+The service is also what reaches a person's own account: the call is run on the node their messenger account
+names, by the program this release carries, through the node service (`docs/people.md`). The gateway holds every
+number that call needs and makes none of those calls itself.
 
 ## Routes served
 
@@ -36,6 +43,24 @@ adds no public route beside them.
 
 The routes the gateway calls, stated with the seam (「The service's routes, called by the gateway」). They are on
 the loopback and take the same bearer as every other route.
+
+## Calls made on the node service
+
+The person road runs one call as one command on the node the person's messenger account names, and lays its
+program there where the node's copy is not the one this release carries (docs/people.md, 「The program on the
+node」). Every call goes to `BMO_DISCORD_NODE_URL` with this provider's own caller token, read again from
+`BMO_DISCORD_NODE_TOKEN_FILE` for each request, as a caller the node service lets make a run and a file transfer
+on a person's own node and no other's (the node service's `docs/api.md`, 「Runs」 and 「File transfer」).
+
+| Route | Body or query | What for |
+|---|---|---|
+| `GET /nodes/{nodeName}/target` | | the shell the node takes a command in, which is what says whether it is a Windows or a Linux node |
+| `POST /nodes/{nodeName}/runs` | `account`, `command`, `shell`, `env` | one command: the program's folder and its checksum asked, the program readied where it was newly laid, and the program run with the call |
+| `POST /nodes/{nodeName}/file` | query `account`, `path`, `total`, `checksum`; the body the program's bytes | the program laid on the node |
+| `GET /nodes/{nodeName}/file` | query `account`, `path` | the run's answer read back where the node cut its output short |
+
+The node the account names is never stood in for: a node whose resident program is not attached, or one reached
+over its own login alone, answers with its own refusal and the call fails with its words.
 
 ## Calls made on the receiving side
 
@@ -88,6 +113,10 @@ one. A failure is answered with the protocol's error shape.
 | `GET /owner` | | the protocol's `ProviderOwner`: `roomId` (number or null) |
 | `GET /owner-account` | | the protocol's `ChatHealth` read for the owner's account: `ready` once the gateway has confirmed it with Discord, `reason` why not, and `version` |
 | `GET /hearing` | | what the bot account's socket hears beside messages: `peopleTyping` and `presence`, each `heard` (boolean) and `reason` (string or null) |
+| `GET /rooms/{roomId}/channel` | query `messageId` (optional) | the person road's numbers: `channelId`, `personAccount` and `messageId` (`docs/api.md`, 「A person's account」). 404 `not-found` where the number is not one of this provider's rooms |
+| `POST /people` | `users`, `numbers` | `people`, each `user` and `number`: the number of each account named, given on first sight, and the account behind each number named |
+| `POST /person-rooms` | `account`, `rooms` of `channel`, `user`, `title` | `rooms`, each `channel`, `roomId` and `privateTo`: a person's own one-to-ones numbered, or read where they stand already |
+| `POST /person-sends` | `roomId`, `message`, `voice`, `account`, `prefix` | `messageId`: the number of a message that went out through a person's account, which is marked as this provider's own, with the account it went out in and the mark it went behind |
 
 ### The service's routes, called by the gateway
 
@@ -135,6 +164,21 @@ gateway confirms the account with Discord before either mode stands; the pace is
 | `BMO_DISCORD_OWNER_TOKEN` | gateway | the owner's own user token; the owner's account modes are inactive until the gateway has confirmed with Discord that it is the account `BMO_DISCORD_OWNER_ID` names |
 | `BMO_DISCORD_OWNER_PACE_MS` | gateway | the least time, in milliseconds, between one call on the owner's account ending and the next starting; `owner_pace_ms` in `policy/discord.toml` where unset |
 
+The person road, which reaches every other person's own account on their own node
+(`docs/people.md`, 「Standing up the road」). These three stand it up or none of it does, and a deployment with
+none of them holds the bot account and the owner's account alone:
+
+| Variable | Read by | Meaning |
+|---|---|---|
+| `BMO_DISCORD_NODE_URL` | service | the node service's base address, which every person call is run through |
+| `BMO_DISCORD_NODE_TOKEN_FILE` | service | the file this provider's caller token stands in, read again for every call on the node service |
+| `BMO_DISCORD_PEOPLE_SECRETS` | service | the folder the people's own secret space stands under: one person's token is `users/<account>/discord-sign-in` within it |
+| `BMO_DISCORD_PERSON_DIR` | service | the folder the release's node programs stand in; its own `person/` beside `bin/` where unset |
+
+The caller token is the node service's to be given: it is registered there as a caller with `personal_nodes`, and
+`discord` is added to the callers of every personal node whose owner is to have a road here. Until that wiring
+stands the provider attaches no person's account, and a call carrying one is refused before anything is asked.
+
 No setting stands up the `own-account` mode: it is on an account made for the agent and declared
 `unsupported` (`docs/discord.md`, 「The declaration」).
 
@@ -150,8 +194,8 @@ This provider's own:
 | `BMO_DISCORD_LANGUAGE` | both | the language the provider's words are drawn in, as a language tag: `ko`, `en`, `ja` or `zh-CN`, matched by its language (`docs/discord.md`, 「Language」); `ko` where unset |
 | `BMO_DISCORD_DATA` | gateway | the provider's own data folder, inside no checkout; it holds the number store and the avatar's learnt marks, `avatar-prefixes.txt`. Required |
 | `BMO_DISCORD_SENDER_NAME` | gateway | the name the agent's own words are handed over under |
-| `BMO_DISCORD_CLIENT_NAME` | gateway | the client name the bot account's socket identifies itself with to Discord |
-| `BMO_DISCORD_API_URL` | gateway | the REST address every call goes to; Discord's own, `https://discord.com/api/v10`, where unset. The gateway's tests name a stand-in's here |
+| `BMO_DISCORD_CLIENT_NAME` | both | the client name the bot account's socket identifies itself with to Discord, and the name a person's calls are made as; `bmo-discord` for a person's call where it is unset |
+| `BMO_DISCORD_API_URL` | both | the REST address every call goes to; Discord's own, `https://discord.com/api/v10`, where unset. The gateway's tests and the person program's name a stand-in's here |
 
 ## Commands
 
@@ -177,6 +221,10 @@ published clients, `bmo-chat` and `bmo-chat-client`; this repository writes no c
 Statements this provider's callers rely on that a sibling's document does not yet match, each for that sibling
 to take up:
 
+- **A person's own account is numbered by the gateway, not by the road that uses it.** bmo-chat's contract states
+  no place a provider's two processes divide numbering between themselves; this repository's division is that the
+  gateway holds every number (`docs/discord.md`, 「Numbering」) and the service asks it across the seam, so one
+  authority numbers a provider's rooms, people and messages whichever road came to it first.
 - **bmo-chat's contract says a platform whose terms forbid automating a person's account declares
   `human-avatar` `unsupported`.** Discord's terms do forbid it, and this provider declares `human-avatar` and
   `human-reader` on the owner's account all the same, standing on his own settings, because the owner has

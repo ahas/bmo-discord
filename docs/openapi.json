@@ -112,6 +112,215 @@
           "people",
           "whole"
         ]
+      },
+      "RoomChannel": {
+        "type": "object",
+        "description": "What a room's number stands for on Discord: the channel it is, whose person road's own room it is where it is one, and the platform's own id of the message number the query named where one is held.",
+        "properties": {
+          "channelId": {
+            "type": "string"
+          },
+          "personAccount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "messageId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "channelId",
+          "personAccount",
+          "messageId"
+        ]
+      },
+      "PeopleAsk": {
+        "type": "object",
+        "description": "The Discord accounts to number and the numbers to read back to accounts, each list empty where it names nothing.",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "numbers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "required": [
+          "users",
+          "numbers"
+        ]
+      },
+      "PeopleHeld": {
+        "type": "object",
+        "description": "One Discord account and the number this provider gives the person it is.",
+        "properties": {
+          "user": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "user",
+          "number"
+        ]
+      },
+      "PeopleAnswer": {
+        "type": "object",
+        "description": "Every account named and every number named, each as the account and the number that go together. An account named by no number it holds is answered with the number given it now.",
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleHeld"
+            }
+          }
+        },
+        "required": [
+          "people"
+        ]
+      },
+      "PersonRoomsAsk": {
+        "type": "object",
+        "description": "The one-to-ones of one person's own account, each named by its channel, the account it is with, and the name its room is titled by.",
+        "properties": {
+          "account": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rooms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "channel": {
+                  "type": "string"
+                },
+                "user": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "channel",
+                "user",
+                "title"
+              ]
+            }
+          }
+        },
+        "required": [
+          "account",
+          "rooms"
+        ]
+      },
+      "PersonRoomsHeld": {
+        "type": "object",
+        "description": "One person's own one-to-one as the store numbers it, and the person it is private to.",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "privateTo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "channel",
+          "roomId",
+          "privateTo"
+        ]
+      },
+      "PersonRoomsAnswer": {
+        "type": "object",
+        "description": "Every room named, each with the number it is numbered under.",
+        "properties": {
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRoomsHeld"
+            }
+          }
+        },
+        "required": [
+          "rooms"
+        ]
+      },
+      "PersonSend": {
+        "type": "object",
+        "description": "A line that went out through a person's own Discord account: the room it went into, the message Discord made, the voice it went in, the account it went out in, and the mark an agent's line went behind.",
+        "properties": {
+          "roomId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voice": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "roomId",
+          "message",
+          "voice",
+          "account",
+          "prefix"
+        ]
+      },
+      "PersonSendAnswer": {
+        "type": "object",
+        "description": "The number this provider gives the message that went out, or null where Discord answered with none.",
+        "properties": {
+          "messageId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "messageId"
+        ]
       }
     }
   },
@@ -547,6 +756,203 @@
               "application/json": {
                 "schema": {
                   "$ref": "../../../base/chat/docs/openapi/receiver.json#/components/schemas/WireError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/channel": {
+      "get": {
+        "operationId": "roomChannel",
+        "summary": "The channel a room's number stands for",
+        "x-call": {
+          "language": "rust",
+          "name": "roomChannel",
+          "answer": "RoomChannel",
+          "key": "roomId",
+          "optional": true
+        },
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The channel behind the number, whose person road's room it is where it is one, and the platform's own id of the message number named where one is held.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomChannel"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The number is not one of this provider's rooms.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../../base/chat/docs/openapi/provider.json#/components/schemas/WireError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The error shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../../base/chat/docs/openapi/provider.json#/components/schemas/WireError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people": {
+      "post": {
+        "operationId": "people",
+        "summary": "The numbers of Discord accounts, and the accounts behind numbers",
+        "x-call": {
+          "language": "rust",
+          "name": "people",
+          "answer": "PeopleAnswer",
+          "request": "PeopleAsk"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeopleAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Every account and every number named, each as the pair it belongs to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The error shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../../base/chat/docs/openapi/provider.json#/components/schemas/WireError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/person-rooms": {
+      "post": {
+        "operationId": "personRooms",
+        "summary": "Number a person's own one-to-ones",
+        "x-call": {
+          "language": "rust",
+          "name": "personRooms",
+          "answer": "PersonRoomsAnswer",
+          "request": "PersonRoomsAsk"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonRoomsAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Every room named, under its number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonRoomsAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The error shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../../base/chat/docs/openapi/provider.json#/components/schemas/WireError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/person-sends": {
+      "post": {
+        "operationId": "personSend",
+        "summary": "A line sent through a person's own account",
+        "x-call": {
+          "language": "rust",
+          "name": "personSend",
+          "answer": "PersonSendAnswer",
+          "request": "PersonSend"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonSend"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The number the message is numbered under.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonSendAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The error shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../../base/chat/docs/openapi/provider.json#/components/schemas/WireError"
                 }
               }
             }

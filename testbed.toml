@@ -34,6 +34,13 @@ when = ["gateway/**", "policy/**", "lang/**", "docs/openapi.json"]
 # install, not a Cargo binary.
 binaries = ["bmo-discord"]
 
+# The program the service carries to a person's node, built for Linux and for Windows on x64 and laid into the
+# release's person/, where the service reads it (docs/people.md, 「The program on the node」).
+[[build.step]]
+id = "person-programs"
+lane = "wide"
+command = "ops/person-build.sh"
+
 # The provider's deploy tree, and the data root it shares with the services that read its files. The env file
 # both processes read is linked into the release (docs/boundary-api.md, 「Configuration」); the service's unit
 # carries the bot mark and the gateway's the restart mark.

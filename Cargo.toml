@@ -13,6 +13,8 @@ autotests = false
 [dependencies]
 async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
+# The call a run is handed, and its answer: base64 of JSON, both ways.
+base64 = "0.22.1"
 bmo-chat = { path = "../../base/chat/provider" }
 bmo-text = { path = "../../base/text", default-features = false }
 # The service binary's verbs.
@@ -22,6 +24,8 @@ clap = { version = "4.5.40", default-features = false, features = ["std", "deriv
 reqwest = { version = "0.13.5", features = ["json", "query", "stream"] }
 serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1.0.138"
+# The checksum a node's standing program is compared by before it is laid again.
+sha2 = "0.10.9"
 tokio = { version = "1.53.3", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "test-util", "time"] }
 toml = { version = "0.8.23", default-features = false, features = ["parse"] }
 
