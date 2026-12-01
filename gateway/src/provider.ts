@@ -15,6 +15,7 @@
 
 import { chatMachine } from "./machine";
 import { discordPolicy, discordWords, fillMarks, senderName } from "./settings";
+import { markOf } from "./avatar";
 import { channelName, directRecipient, editMessage, pin, react, sendFile, sendImage, sendMessage, sendSticker, typing } from "./api";
 import { accountFor, accountIdFromToken, botAccount, botTokenMissing, discordConfig, isOwnerVoice, voiceMissing } from "./config";
 import { openGateway } from "./gateway";
@@ -59,32 +60,28 @@ const awaitedEchoes = new Set<AwaitedEcho>();
 const ownerTypedAt = new Map<string, number>();
 
 // The words a send puts out in a voice: in `human-avatar` behind the prefix, followed by one space unless it
-// ends in one, and left as they are where they already begin with it; in any other voice exactly as given.
+// ends in one, and left as they are where they already begin with its mark; in any other voice exactly as given.
 export function wordsIn(voice: ChatVoice, words: string, prefix: string | null): string {
-  if (voice !== "human-avatar" || prefix === null || words.startsWith(prefix)) {
+  if (voice !== "human-avatar" || prefix === null || words.startsWith(markOf(prefix))) {
     return words;
   }
 
   return /\s$/.test(prefix) ? `${prefix}${words}` : `${prefix} ${words}`;
 }
 
-// The prefix a send in a voice carries: the send's own, else the configured one, in `human-avatar`; none in
-// any other voice. A `human-avatar` send with neither is refused, so the owner's account never says the
-// agent's words unmarked.
-export function prefixFor(voice: ChatVoice, request: ChatSendRequest, discord: DiscordConfig): string | null {
+// The prefix a send in a voice carries: the send's own in `human-avatar`, none in any other voice. The provider
+// holds no prefix of its own, so a `human-avatar` send whose prefix is missing or blank is refused, and the
+// owner's account never says the agent's words unmarked.
+export function prefixFor(voice: ChatVoice, request: ChatSendRequest): string | null {
   if (voice !== "human-avatar") {
     return null;
   }
 
-  const prefix = request.prefix === undefined || request.prefix === null || request.prefix === ""
-    ? discord.avatarPrefix
-    : request.prefix;
-
-  if (prefix === null) {
-    throw platformRefusal("A human-avatar send needs a prefix, and neither the send nor BMO_DISCORD_AVATAR_PREFIX gives one.");
+  if (request.prefix === undefined || request.prefix === null || request.prefix.trim() === "") {
+    throw platformRefusal("A human-avatar send needs a prefix, and this send names none.");
   }
 
-  return prefix;
+  return request.prefix;
 }
 
 async function roomOf(chatId: number): Promise<string | null> {
@@ -250,19 +247,30 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
   // A message the owner's account wrote is this provider's own where it sent it, and otherwise shows the
   // owner's account is in the room.
   const ownerSent = fromOwner ? await ownerSendOf(archive, chatId, message) : null;
-  const own = (message.authorId !== "" && message.authorId === agentAccountId(discord)) || ownerSent !== null;
 
   if (fromOwner && ownerSent === null) {
     await archive.chats().markOwnerHeard(discordKey, chatId);
   }
 
-  const senderId = fromOwner
+  // A line of the avatar's: one it sent, or one from the owner's account whose typed words begin with a learnt
+  // mark. It is the agent's, handed over under the room's identity with its words as they stand, the tag on.
+  const avatarLine = ownerSent === "human-avatar"
+    || (fromOwner && archive.avatarMarks().leading(message.text) !== null);
+
+  if (avatarLine && ownerSent === null) {
+    await archive.messages().markOwnerSend(discordKey, chatId, message.messageId, "human-avatar");
+  }
+
+  const own = (message.authorId !== "" && message.authorId === agentAccountId(discord))
+    || ownerSent !== null
+    || avatarLine;
+  const writerId = fromOwner
     ? await ownerNumber(archive, discord)
     : await archive.providerNumbers().providerSenderId(discordKey, message.authorId);
 
   // Whoever writes in a room is one its members are asked after (docs/discord.md, 「The members of a room」).
-  if (message.authorId !== "" && senderId !== null) {
-    await archive.chats().markWriter(discordKey, chatId, senderId);
+  if (message.authorId !== "" && writerId !== null) {
+    await archive.chats().markWriter(discordKey, chatId, writerId);
   }
 
   const identity = await identityIn(archive, discord);
@@ -272,8 +280,8 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
     messageId: await archive.messages().assignMessageId(discordKey, chatId, message.messageId),
     message: {
       origin,
-      senderId,
-      senderName: own && ownerSent !== "human-reader" ? senderName() : message.authorName,
+      senderId: avatarLine ? identity : writerId,
+      senderName: avatarLine || (own && ownerSent !== "human-reader") ? senderName() : message.authorName,
       sentAt: message.sentAt,
       text: wordsOf(message),
       replyToMessageId: message.replyToId === null
@@ -281,7 +289,7 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
         : await archive.messages().messageIdOf(discordKey, chatId, message.replyToId),
       via: discordKey,
       album: null,
-      mode: ownerSent ?? account.voice,
+      mode: avatarLine ? "human-avatar" : ownerSent ?? account.voice,
       context: {
         senderUsername: message.authorName,
         spokenText: message.text,
@@ -666,8 +674,13 @@ export const discordProvider: DiscordProvider = {
       return { messageId: null, missed: [] };
     }
 
-    // The prefix the words of this send go out behind, which only words need.
-    const prefix = prefixFor(voice, request, discord);
+    // The prefix the words of this send go out behind, which only words need. Every prefix a send carries is
+    // learnt before the call, since the line can come back down the socket before Discord answers.
+    const prefix = prefixFor(voice, request);
+
+    if (request.prefix !== undefined && request.prefix !== null) {
+      archive.avatarMarks().learn(request.prefix);
+    }
 
     if (request.kind === "reaction" || request.kind === "pin" || request.kind === "edit") {
       const native = await nativeOf(request.fields.messageId);

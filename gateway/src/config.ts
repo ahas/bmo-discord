@@ -1,5 +1,5 @@
 // What the Discord road reads of its own environment: the platform's credentials, the owner's account and
-// channel, the agent's stickers and prefix, and the pace of the owner's account. A machine with no Discord
+// channel, the agent's stickers, and the pace of the owner's account. A machine with no Discord
 // account behind it says one line at startup and goes on as before.
 
 import { discordPolicy } from "./settings";
@@ -24,8 +24,6 @@ export interface DiscordConfig {
   stickers: Record<string, string>;
   // The owner's own user token, which the owner's account modes send through, where it is set.
   ownerToken: string | null;
-  // The agent's prefix a `human-avatar` send carries where the send names none.
-  avatarPrefix: string | null;
   // The least time, in milliseconds, between one call on the owner's account ending and the next starting.
   ownerPaceMs: number;
 }
@@ -73,7 +71,6 @@ export function discordConfig(env: NodeJS.ProcessEnv = process.env): DiscordConf
     ownerChannelId: env.BMO_DISCORD_OWNER_CHANNEL ?? null,
     stickers: parseStickers(env.BMO_DISCORD_STICKERS),
     ownerToken: tokenOf(env.BMO_DISCORD_OWNER_TOKEN),
-    avatarPrefix: tokenOf(env.BMO_DISCORD_AVATAR_PREFIX),
     ownerPaceMs: paceOf(env.BMO_DISCORD_OWNER_PACE_MS),
   };
 }

@@ -128,12 +128,11 @@ Discord rejects is a failing deployment, and health answers not ready.
 
 The owner's account, which the `human-reader` and `human-avatar` modes send through (`docs/discord.md`, 「The
 owner's account」). An operator who stands them up sets the owner's token and id beside the bot token, and the
-gateway confirms the account with Discord before either mode stands; the prefix and the pace are optional:
+gateway confirms the account with Discord before either mode stands; the pace is optional:
 
 | Variable | Read by | Meaning |
 |---|---|---|
 | `BMO_DISCORD_OWNER_TOKEN` | gateway | the owner's own user token; the owner's account modes are inactive until the gateway has confirmed with Discord that it is the account `BMO_DISCORD_OWNER_ID` names |
-| `BMO_DISCORD_AVATAR_PREFIX` | gateway | the agent's prefix a `human-avatar` send carries where the send names none |
 | `BMO_DISCORD_OWNER_PACE_MS` | gateway | the least time, in milliseconds, between one call on the owner's account ending and the next starting; `owner_pace_ms` in `policy/discord.toml` where unset |
 
 No setting stands up the `own-account` mode: it is on an account made for the agent and declared
@@ -149,7 +148,7 @@ This provider's own:
 | `BMO_DISCORD_RECEIVER_URL` | service | the receiving side's base address; required |
 | `BMO_DISCORD_RECEIVER_TOKEN` | service | the token the receiving side's routes take; required |
 | `BMO_DISCORD_LANGUAGE` | both | the language the provider's words are drawn in, as a language tag: `ko`, `en`, `ja` or `zh-CN`, matched by its language (`docs/discord.md`, 「Language」); `ko` where unset |
-| `BMO_DISCORD_DATA` | gateway | the provider's own data folder, inside no checkout; it holds the number store. Required |
+| `BMO_DISCORD_DATA` | gateway | the provider's own data folder, inside no checkout; it holds the number store and the avatar's learnt marks, `avatar-prefixes.txt`. Required |
 | `BMO_DISCORD_SENDER_NAME` | gateway | the name the agent's own words are handed over under |
 | `BMO_DISCORD_CLIENT_NAME` | gateway | the client name the bot account's socket identifies itself with to Discord |
 | `BMO_DISCORD_API_URL` | gateway | the REST address every call goes to; Discord's own, `https://discord.com/api/v10`, where unset. The gateway's tests name a stand-in's here |

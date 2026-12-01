@@ -144,14 +144,18 @@ token and nothing else of it: no socket is opened on it, and every room is read 
   account wrote arrives there on the bot account's socket, which shows the account is in the room. The owner's
   one-to-one with the agent is never one of them, and nor is any room while the account is not confirmed. A
   send through the owner's account into any other room is refused.
-- **`human-avatar` carries the agent's prefix.** The words of a `text` or an `edit` sent in that voice go out
-  behind the send's `prefix`, or behind `BMO_DISCORD_AVATAR_PREFIX` where the send names none; words that
-  already begin with it are left as they are, and the prefix is followed by one space unless it ends in one. A
-  send in that voice with no prefix from either is refused, so the owner's account never says the agent's
-  words unmarked.
+- **`human-avatar` carries the send's own prefix.** The receiver hands every agent send the speaking
+  agent's name tag as its `prefix`, and the words of a `text` or an `edit` sent in that voice go out behind it,
+  the prefix followed by one space unless it ends in one. There is no prefix of the provider's own: a send in
+  that voice whose `prefix` is missing or blank is refused, so the owner's account never says the agent's words
+  unmarked. Words that already begin with the prefix's mark, the prefix with its trailing whitespace trimmed,
+  go out as they are, never doubled.
+- **Every prefix a send carries is learnt.** Its mark is kept, and written one a line to `avatar-prefixes.txt`
+  in the provider's data folder the first time it is seen, so the marks are read back as the gateway starts and
+  a tag is recognised after a restart too.
 - **`human-reader` carries the owner's own words unprefixed.** It is the voice a send in the owner's own words
-  names, and its words go out exactly as given. A prefix the send carries is ignored there, as in every voice
-  but `human-avatar`.
+  names, and its words go out exactly as given. A prefix the send carries puts nothing before its words there,
+  as in every voice but `human-avatar`, and is only learnt.
 - **It sends words and the typing state:** `text`, aimed at a message where the send names one, `edit` of a
   message it sent here itself, and `typing`. A user account cannot post embeds or the application's stickers,
   and a reaction or a pin as the owner would carry no mark of whose it is, so every other kind is refused in
@@ -166,9 +170,18 @@ token and nothing else of it: no socket is opened on it, and every room is read 
   message the owner's account wrote. The provider tells it from the owner's own typing by the nonce it sent the
   message with, by the words it is still waiting to see come back in that channel, and by the mark the store
   writes once the platform answers with the message's id. Such a message is kept under its number and the voice
-  it went out in, filed under the owner's number, and named for the agent where it went out in `human-avatar`.
-  Like the bot account's own words it is handed over once, under the number the send answered with, so the
-  receiving side finds the message it already holds, and an edit of it is handed over as an edit.
+  it went out in. One that went out in `human-reader` is filed under the owner's number; one that went out in
+  `human-avatar` is the agent's line (the next item). Like the bot account's own words it is handed over once,
+  under the number the send answered with, so the receiving side finds the message it already holds, and an
+  edit of it is handed over as an edit.
+- **A line of the avatar's is the agent's wherever the socket brings it.** A message the owner's account wrote
+  that went out in `human-avatar`, or whose typed words begin with a learnt mark (read against the longest that
+  fits, compared exactly, emoji included), is handed over as the agent's own: under the room's `identity`, the
+  bot account's number, in the `human-avatar` mode, named for the agent, with its words as they stand, the tag
+  left on for the receiving side to read. Such a line is written down as sent through
+  the owner's account in `human-avatar`, so an edit of it is the avatar's too and the owner's account may edit
+  it in that voice. A line from the owner's account that begins with no learnt mark and that the provider did
+  not send is the owner's own words, filed under the owner's number.
 
 ## What a Discord room can do
 
@@ -279,7 +292,8 @@ flowchart TD
   channel, each person and each message it has seen or sent, the messages it has handed over, the voice each
   room is answered by, the one person of each DM channel, the rooms the owner has been heard in, and the
   messages it sent through the owner's account with the voice each went out in, the guild of each guild
-  channel, and every person heard writing in each room.
+  channel, and every person heard writing in each room. Beside it, `avatar-prefixes.txt` holds the avatar's
+  learnt marks, one a line (「The owner's account」).
 - **The ranges:** room numbers count down from −8,000,000,000,000 and person numbers count up from
   8,000,000,000,000, each taking one past the furthest the counter has ever reached, so a number once given is
   never given again. A message number counts up from one within its room, past the highest the room was ever
@@ -335,7 +349,7 @@ Every refusal is a bmo-chat refusal code with its English sentence, answered wit
 | a kind the owner's account does not send | `platform` | "The owner's account does not send a {kind}." |
 | an edit through the owner's account of a message it did not send | `platform` | "The owner's account did not send message {message}." |
 | a `typing` send for an account the send names (`accountId`) | `platform` | "This provider shows typing only in the bot account and the owner's account, not for account {account}." |
-| a `human-avatar` send with no prefix | `platform` | "A human-avatar send needs a prefix, and neither the send nor BMO_DISCORD_AVATAR_PREFIX gives one." |
+| a `human-avatar` send with no prefix, or a blank one | `platform` | "A human-avatar send needs a prefix, and this send names none." |
 | an edit, a reaction or a pin of a message this provider has not numbered | `platform` | "There is no message {message}." |
 | a sticker the pairing does not hold | `platform` | "No sticker is paired with {emoji}." |
 | a document larger than the dialect's `fileBytes` | `platform` | "The file is {size} bytes, and Discord takes at most {limit}." |
@@ -364,8 +378,10 @@ active ones. The document test holds a document held on disk going to a stand-in
 larger than the file limit refused by its size without the gateway being asked. The gateway's owner-account test, against a stand-in Discord,
 holds the confirmation (the named account confirmed; another account, a refused token and an unset token not),
 a room offered the owner's voices only while the account is confirmed, a `human-avatar` send going out behind
-the prefix and a `human-reader` send exactly as given, both on the bare user token, the bot account's send on
-its `Bot ` scheme, and a `human-avatar` send with no prefix refused. The gateway's bot-token test, against a stand-in Discord, holds the gateway's
+its prefix and a `human-reader` send exactly as given, both on the bare user token, the bot account's send on
+its `Bot ` scheme, a `human-avatar` send with a blank prefix refused, a line from the owner's account beginning
+with a learnt mark handed over under the room's identity in `human-avatar` with its tag left on, and the learnt
+marks read back from `avatar-prefixes.txt` by a store started again on the same folder. The gateway's bot-token test, against a stand-in Discord, holds the gateway's
 health: ready saying the token is not set where it is unset, not ready until Discord has answered, ready once
 Discord accepts the token and not ready, naming the rejection, once Discord refuses it. The gateway's typing-and-presence test
 holds a typing start told as a ten-second mark only in a numbered room and never of the bot account, the

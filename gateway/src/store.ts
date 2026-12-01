@@ -3,12 +3,14 @@
 // string. The store also keeps which messages have been handed over, so a message two sockets read goes once,
 // the voice each room is answered by, the one person of each DM channel, the rooms the owner has been heard in,
 // the messages sent through the owner's account, the guild of each guild channel, and every person heard writing
-// in each room. It is this provider's alone, so the provider key each call names is always this provider's.
+// in each room; beside it, in the same folder, the avatar's learnt marks (`avatar.ts`). It is this provider's
+// alone, so the provider key each call names is always this provider's.
 
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { AvatarMarks } from "./avatar";
 import { discordPolicy } from "./settings";
 
 import type { HandedMessage } from "./chat";
@@ -91,6 +93,7 @@ const schema = `
 
 export class Store {
   private readonly db: Database;
+  private readonly marks: AvatarMarks;
 
   // `handOver` is how a message the store keeps of its own accord reaches the receiver.
   constructor(folder: string, private readonly handOver: HandOver) {
@@ -98,6 +101,12 @@ export class Store {
     this.db = new Database(join(folder, "discord.sqlite"), { create: true, strict: true });
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec(schema);
+    this.marks = new AvatarMarks(folder);
+  }
+
+  // The prefixes the avatar's sends carried, read back from the data folder as the store opens.
+  avatarMarks(): AvatarMarks {
+    return this.marks;
   }
 
   close(): void {

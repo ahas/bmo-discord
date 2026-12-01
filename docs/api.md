@@ -130,10 +130,12 @@ voice, and this provider types only as the bot account and the owner's account.
 
 A send whose `mode` names `human-reader` or `human-avatar` goes out through the owner's account, at the
 provider's pace, in a room that account answers, and only as `text`, `edit` or `typing`. `prefix` belongs to the
-`human-avatar` voice: its words go out behind it, or behind `BMO_DISCORD_AVATAR_PREFIX` where the send names
-none, and a send in that voice with neither is refused. In every other voice `prefix` changes nothing, so a
-`human-reader` send carries the owner's words as given. A send whose `mode` names `own-account`, or a voice
-whose account is not held, is refused `platform`.
+`human-avatar` voice: its words go out behind it, and a send in that voice whose `prefix` is missing or blank is
+refused, since the provider holds no prefix of its own. In every other voice `prefix` puts nothing before the
+words, so a `human-reader` send carries the owner's words as given. Every prefix a send carries is learnt, and a
+line from the owner's account beginning with a learnt mark is handed over as the agent's, under the room's
+`identity` in the `human-avatar` mode with the tag left on (`docs/discord.md`, 「The owner's account」). A send
+whose `mode` names `own-account`, or a voice whose account is not held, is refused `platform`.
 
 A document's `bytes` come inline, as base64, or, in a multipart send, as a part (bmo-chat's `docs/protocol.md`,
 「Files carried as parts」). A document larger than the dialect's `fileBytes`, 25 MiB, is refused `platform`
