@@ -31,19 +31,13 @@ impl Drop for Spooled {
 }
 
 fn document(bytes: FileBody) -> ChatSendRequest {
-  ChatSendRequest {
-    room_id: ROOM,
-    send: ChatSend::Document {
+  ChatSendRequest::new(
+    ROOM,
+    ChatSend::Document {
       bytes,
       file_name: "notes.txt".to_owned(),
     },
-    mode: None,
-    speaker: None,
-    tag: None,
-    prefix: None,
-    reply_to_message_id: None,
-    account_id: None,
-  }
+  )
 }
 
 /// A stand-in gateway keeping every send it is asked and answering each sent.

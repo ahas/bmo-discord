@@ -220,16 +220,7 @@ impl DiscordProvider {
   /// A send with the words its kind carries read through this provider's dialect. Discord's dialect leaves
   /// markdown as written, so this holds the dialect's place rather than changing a word.
   fn spoken(&self, request: ChatSendRequest) -> ChatSendRequest {
-    let ChatSendRequest {
-      room_id,
-      send,
-      mode,
-      speaker,
-      tag,
-      prefix,
-      reply_to_message_id,
-      account_id,
-    } = request;
+    let send = request.send;
     let caption = |words: Option<String>| words.map(|words| self.dialect.convert(&words).markup);
     let send = match send {
       ChatSend::Text { text, silent, fold } => ChatSend::Text {
@@ -269,16 +260,7 @@ impl DiscordProvider {
       other => other,
     };
 
-    ChatSendRequest {
-      room_id,
-      send,
-      mode,
-      speaker,
-      tag,
-      prefix,
-      reply_to_message_id,
-      account_id,
-    }
+    ChatSendRequest { send, ..request }
   }
 
   /// The refusal of a document larger than the dialect's file limit, which Discord would refuse whole, told by

@@ -35,20 +35,14 @@ fn standing(provider: &DiscordProvider, voice: ChatVoice) -> (ChatModeStanding, 
 }
 
 fn text_send() -> ChatSendRequest {
-  ChatSendRequest {
-    room_id: -8_000_000_000_000,
-    send: ChatSend::Text {
+  ChatSendRequest::new(
+    -8_000_000_000_000,
+    ChatSend::Text {
       text: "hello".to_owned(),
       silent: false,
       fold: false,
     },
-    mode: None,
-    speaker: None,
-    tag: None,
-    prefix: None,
-    reply_to_message_id: None,
-    account_id: None,
-  }
+  )
 }
 
 #[tokio::test]
