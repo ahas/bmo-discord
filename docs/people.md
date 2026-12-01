@@ -176,9 +176,10 @@ flowchart LR
 
 ## Standing up the road
 
-The road stands on the node service, which a caller reaches only as itself and only for the nodes a person owns.
-`docs/boundary-api.md`, 「Configuration」 states the settings; standing the road up on a machine is four steps,
-in this order:
+The road stands on a provider the receiving side lists as one of its roads — that side's own configuration naming
+this service's address and the bearer its routes take (`docs/boundary-api.md`, 「Configuration」) — and on the node
+service, which a caller reaches only as itself and only for the nodes a person owns. Standing the road up on a
+machine is four steps, in this order:
 
 1. A caller token for this provider beside the node service's, and a table for it in the node service's
    configuration naming that token file and `personal_nodes`, so it may run a command and move a file on a
