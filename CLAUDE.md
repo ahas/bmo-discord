@@ -19,12 +19,8 @@ loopback, holds the bot account's socket, makes every REST call and keeps the pr
 
 ## Rules
 
-- **`docs/` is canonical.** Read the document covering a change before changing code. A change that would
-  make it wrong or incomplete repairs it first, stating what is true now, and the code is then written to
-  match. `docs/api.md` is the provider's fixed API and `docs/openapi.json` the same API in machine form, from
-  which both seam clients are generated; `docs/boundary-api.md` states every route this provider serves, every
-  call it makes on another unit, the seam between its two processes and the configuration it reads;
-  `docs/discord.md` states what the provider is and does.
+- **A document is optional.** Where one is written, it states concise structural facts and goals only, as
+  "feature A works through B"; an existing one that says far more may be cut down to that.
 - **No `bmo-*` dependency but the base libraries** `bmo-app-transport`, `bmo-chat`, `bmo-chat-client`, `bmo-ui`
   and `bmo-text`. Another unit is reached over HTTP on the road the transport gives it, as the boundary states.
   The gateway depends on no `@bmo/` package.
@@ -44,7 +40,6 @@ loopback, holds the bot account's socket, makes every REST call and keeps the pr
   (bmo-chat's `docs/conventions.md`, 「Rust builds」). The behaviour tests are deferred in this phase.
 - **No directory named after its parent** (no `x/x`), and **only Cargo manifests at the root**: the root
   `Cargo.toml` is the service's one package. The gateway's `package.json` is in `gateway/`.
-- **Documents state what is true now**: no change history, no quoted source and no file-and-line pins.
 
 ## Checks
 
