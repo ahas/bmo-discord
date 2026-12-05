@@ -795,29 +795,29 @@ impl Discord {
     }
 
     let slots = said.get("attachments").and_then(Value::as_array).cloned().unwrap_or_default();
-
-    if slots.len() != files.len() {
-      return Err(self.failed(&format!(
-        "Discord gave {} upload addresses for {} files",
-        slots.len(),
-        files.len()
-      )));
-    }
-
     let mut attachments = Vec::with_capacity(files.len());
 
-    for (index, ((file, bytes), slot)) in files.iter().zip(held).zip(&slots).enumerate() {
-      let (Some(address), Some(uploaded)) = (text_of(slot, "upload_url"), text_of(slot, "upload_filename"))
-      else {
+    for (index, (file, bytes)) in files.iter().zip(held).enumerate() {
+      // Each upload address is tied to its file by the index it was announced under, answered as a string or
+      // a number.
+      let slot = slots.iter().find(|slot| match &slot["id"] {
+        Value::String(id) => id.parse() == Ok(index),
+        id => id.as_u64() == Some(index as u64),
+      });
+      let (Some(address), Some(uploaded)) = (
+        slot.and_then(|slot| text_of(slot, "upload_url")),
+        slot.and_then(|slot| text_of(slot, "upload_filename")),
+      ) else {
         return Err(
           self.failed(&format!("Discord gave no upload address for the {} {}", file.kind, file.name)),
         );
       };
-      // The upload address is signed by Discord itself, so the account's token never goes with it.
+      // The upload address is signed by Discord itself, so the account's token never goes with it, and the
+      // storage behind it refuses a content type it was not signed for, so the type goes empty.
       let put = self
         .http
         .put(address)
-        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .header(reqwest::header::CONTENT_TYPE, "")
         .header(reqwest::header::USER_AGENT, &self.client)
         .body(bytes)
         .send()

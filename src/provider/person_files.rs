@@ -107,8 +107,23 @@ impl DiscordProvider {
   }
 
   /// An album's pictures, each fetched from its address or read from the file the send carries. A picture that
-  /// does not come is missed with why, and an album none of whose pictures came is refused whole.
+  /// does not come is missed with why, and an album none of whose pictures came, or with more pictures than the
+  /// dialect's `album_photos`, is refused whole.
   async fn album(&self, items: &[AlbumItem]) -> Result<Gathered, ChatFailure> {
+    let limit = POLICY.dialect.album_photos;
+
+    // One message takes so many attachments and no more, so a longer album is refused before anything is
+    // fetched.
+    if items.len() as u64 > limit {
+      return Ok(Gathered::Refused(ChatRefusal::Platform {
+        label: self.label().to_owned(),
+        detail: fill(
+          &POLICY.dialect.too_many,
+          &[("count", &items.len().to_string()), ("limit", &limit.to_string())],
+        ),
+      }));
+    }
+
     let mut files = Vec::new();
     let mut missed = Vec::new();
 

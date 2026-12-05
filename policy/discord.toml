@@ -52,6 +52,7 @@ text_limit = 2000
 album_photos = 10
 file_bytes = 26214400
 too_large = "The {kind} {name} is {size} bytes, and Discord takes at most {limit}."
+too_many = "The album has {count} pictures, and one Discord message takes at most {limit}."
 writing = "This room reads markdown itself: bold, italic, strikethrough, spoilers, inline code, code blocks and quotes all show as marks, and nothing is converted or escaped on the way out. Nothing is folded here, and a message longer than two thousand characters goes out as consecutive messages."
 
 # The person road (docs/people.md): the credential a person sets for their own account, the program carried to

@@ -151,9 +151,11 @@ impl Discord {
       .insert(0, (method.to_owned(), path.to_owned(), body, status));
   }
 
-  /// Upload addresses at this stand-in itself for the files a message announces, as Discord answers them.
+  /// Upload addresses at this stand-in itself for the files a message announces.
   fn uploading(&self, port: u16, count: usize) {
+    // Answered last first, the way nothing promises an order, with the ids as numbers.
     let slots: Vec<Value> = (0..count)
+      .rev()
       .map(|index| {
         json!({
           "id": index,
@@ -354,6 +356,11 @@ async fn files_go_out_attached_to_the_one_message_and_leave_the_outbox() {
   assert_eq!(first.raw, b"png bytes");
   assert_eq!(second.raw, b"pdf bytes");
   assert_eq!(first.header("authorization"), None, "the signed upload address takes no token");
+  assert_eq!(
+    first.header("content-type"),
+    Some(""),
+    "the signed upload address takes no content type"
+  );
   let seen = asked.one("POST", "/messages").expect("the write was asked");
   assert_eq!(seen.path, format!("/channels/{CHANNEL}/messages"));
   assert_eq!(seen.header("authorization"), Some(TOKEN));

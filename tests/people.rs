@@ -19,7 +19,7 @@ use bmo_discord::person_call::{
   Attached, CALL_VARIABLE, ContactRow, Done, PersonAct, PersonAnswer, PersonCall, RoomRow,
 };
 use bmo_discord::person_road::{printed, sha256};
-use bmo_discord::policy::{POLICY, WORDS};
+use bmo_discord::policy::{POLICY, WORDS, fill};
 use bmo_discord::provider::DiscordProvider;
 use serde_json::{Value, json};
 
@@ -837,6 +837,36 @@ async fn an_album_none_of_whose_pictures_came_is_refused_without_a_run() {
         address: "not an address".to_owned(),
         reason: MissedPictureReason::NotAnAddress,
       }],
+    })
+  );
+  assert!(node.asked().runs.is_empty());
+}
+
+#[tokio::test]
+async fn an_album_past_the_pictures_one_message_takes_is_refused_before_any_fetch() {
+  let holding = Road::new("album-long", Some("a-token-for-tests"), b"program");
+  let (provider, node, _seam) = road(vec![], &holding).await;
+  let mut request = spoken("unused");
+  let count = POLICY.dialect.album_photos + 1;
+  request.send = ChatSend::Album {
+    items: (0..count)
+      .map(|_| AlbumItem::Address {
+        address: "not an address".to_owned(),
+      })
+      .collect(),
+    caption: None,
+  };
+
+  let sent = provider.send(request).await.expect("the answer came");
+
+  assert_eq!(
+    sent,
+    ChatSendResult::Refused(ChatRefusal::Platform {
+      label: WORDS.label.clone(),
+      detail: fill(
+        &POLICY.dialect.too_many,
+        &[("count", &count.to_string()), ("limit", &POLICY.dialect.album_photos.to_string())]
+      ),
     })
   );
   assert!(node.asked().runs.is_empty());

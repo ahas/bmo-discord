@@ -33,6 +33,8 @@ pub struct DialectPolicy {
   pub file_bytes: u64,
   /// The refusal of a file past that size, naming its kind, its name and its size.
   pub too_large: String,
+  /// The refusal of an album with more pictures than one message takes, naming how many it has.
+  pub too_many: String,
   /// What a writer in such a room is told its marks become.
   pub writing: String,
 }

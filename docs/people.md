@@ -56,7 +56,8 @@ flowchart LR
   album's picture given inline keeps its name; a document keeps its file name. Each file is held to the dialect's
   `file_bytes` by the judge the deployment's own document is held to, before anything is laid on the node, and
   refused naming its kind, name and size. An album's picture that does not come is answered in `missed`; an album
-  none of whose pictures came is refused `no-picture-sent`. In `human-avatar` a file with no words carries the
+  none of whose pictures came is refused `no-picture-sent`, and one with more pictures than the dialect's
+  `album_photos` is refused `platform` before any is fetched. In `human-avatar` a file with no words carries the
   agent's mark alone, so its echo is known as the agent's line. What a person's account
   is told in its one-to-ones is read as 「Reading」 states.
 - **Nothing of the person's account is asked before it is called on.** The road confirms an account by the call
@@ -122,10 +123,10 @@ flowchart LR
 - **Files:** the service lays each file in the account's `outbox` folder through the node service's file
   transfer, under a name it makes, never the sender's; the place step makes the folder. The run sends them the
   way Discord's own client uploads: `POST /channels/{channel}/attachments` announces each file by index, shown
-  name and size, each file's bytes are put to the signed upload address Discord answers with, carrying no token,
-  and the message names every uploaded file in `attachments`. The outbox is emptied after the write, whatever
-  came of it. A message or file Discord finds too large (413, or its code 40005 or 50045) is refused with the
-  policy's `files_too_large`, naming every file with its kind and size.
+  name and size, each file's bytes are put to the signed upload address Discord answers for its index, carrying
+  no token and an empty content type, and the message names every uploaded file in `attachments`. The outbox is
+  emptied after the write, whatever came of it. A message or file Discord finds too large (413, or its code 40005
+  or 50045) is refused with the policy's `files_too_large`, naming every file with its kind and size.
 - **Words:** `POST /channels/{channel}/messages` with the content, behind the agent's prefix where the voice is
   the avatar's, and a message reference where the send names one — `fail_if_not_exists` off, so an answer is not
   refused whole because the message it points at was taken down. Discord's answer carries the message it made: its
@@ -271,7 +272,7 @@ aside, `tests/node_caller.rs` holds the readying.
 
 The declaration tests hold the person road's declaration and its sign-in fields. The people tests, against a
 stand-in node service and gateway, hold the calls going to the node the account names, the refusals before a
-call, pictures, an album with a picture missed and a file laid in the outbox and attached to one write, a file
+call, pictures, an album with a picture missed or too long, and a file laid in the outbox and attached to one write, a file
 past the limit refused by its name and size, the program laid where it differs, an answer read back from the folder, the reading of an account the
 receiving side lists with its lines handed to the gateway and let go with the next pump and the channels of its
 rooms asked read named to the resident, a person's rooms listed and numbered, and a hand-over naming the account
