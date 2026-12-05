@@ -145,10 +145,12 @@ rate_limited = "Discord rate-limited this account for {seconds} seconds: {said}"
 
 # How a deployment readies the person road (docs/people.md, 「Standing up the road」): the paths
 # under the data root the deployment's step writes where they do not stand, the caller name it declares itself to
-# the node service as, and the node service's unit restarted once a declaration is newly laid.
+# the node service as, the node service's unit restarted once a declaration is newly laid, and what a caller token
+# the step makes starts with before its random hex, the platform's mark for a credential it minted.
 [node_caller]
 name = "discord"
 token_file = "env/discord-node.token"
+token_prefix = "sk-bmo-"
 callers_folder = "env/node-callers"
 node_config = "env/node.toml"
 env_file = "env/discord.env"

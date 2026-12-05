@@ -228,7 +228,9 @@ service, which a caller reaches only as itself and only for the nodes a person o
 itself, before the release goes live, by `bmo-discord node-caller` (the `node-caller` step of `testbed.toml`), each
 part only where it is missing, so a value set by hand stays:
 
-1. A caller token for this provider, `env/discord-node.token` under the data root.
+1. A caller token for this provider, `env/discord-node.token` under the data root, the install's token
+   `discord.node-caller`: `sk-bmo-` followed by 64 random hex digits, whether the install or this step made it; a
+   token made without the prefix keeps working.
 2. The caller's declaration in the node service's callers' folder, `env/node-callers/discord.toml`, naming that
    token file and `personal_nodes`. The node service adds a newly declared caller once to every personal node it
    lists, and every personal node that joins later names it (the node service's `docs/nodes.md`, 「A node's
@@ -237,6 +239,10 @@ part only where it is missing, so a value set by hand stays:
    the people's secret space; the release then restarts with them.
 4. Each person's messenger account set in the console: the node, and the account's login, password and code.
    The administrator's own account is set the same way, on his own node.
+
+The caller token is rotated by `bmo install --rotate discord.node-caller`, which writes a new one over the file and
+restarts this provider; the provider reads the file again for every call. The node service reads its callers'
+tokens once, at its start, so it takes the new one up at its restart: `systemctl --user restart bmo-node.service`.
 
 Where any of the first three is missing the provider attaches no person's account, and a call carrying one is
 refused as bmo-chat refuses it; the bot account and the owner's road are untouched. The node program's tests

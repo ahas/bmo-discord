@@ -201,6 +201,15 @@ This provider's own:
 | `BMO_DISCORD_CLIENT_NAME` | both | the client name the bot account's socket identifies itself with to Discord, and the name a person's calls are made as; `bmo-discord` for a person's call where it is unset |
 | `BMO_DISCORD_API_URL` | both | the REST address every call goes to; Discord's own, `https://discord.com/api/v10`, where unset. The gateway's tests and the person program's name a stand-in's here |
 
+The two tokens this provider is given by the platform, the route bearer (`BMO_DISCORD_ROUTE_TOKEN`, the install's
+token `discord.route`, `env/discord-route.token` under the data root) and the caller token
+(`BMO_DISCORD_NODE_TOKEN_FILE`, the install's token `discord.node-caller`), are each `sk-bmo-` followed by 64 random
+hex digits, so a secret scan finds them by their prefix; a token made without the prefix keeps working, since each is
+compared whole. Each is rotated by the install's verb: `bmo install --rotate discord.route`, which carries the new
+bearer into every declared file holding the old one, this provider's env file and the receiving side's road among
+them, and restarts the units reading it, and
+`bmo install --rotate discord.node-caller` (`docs/people.md`, 「Standing up the road」).
+
 ## Commands
 
 The service's binary, `bmo-discord`, has three verbs: `node-caller --data-root <dir>` readies the person road

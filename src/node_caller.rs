@@ -44,7 +44,7 @@ pub fn ready(root: &Path) -> Result<Readied, String> {
     readied.said.push(format!("the caller token {} stands", token_file.display()));
   } else {
     make_parent(&token_file)?;
-    write_whole(&token_file, format!("{}\n", fresh_token()?))
+    write_whole(&token_file, format!("{}\n", fresh_token(&policy.token_prefix)?))
       .map_err(|why| format!("the caller token {} could not be written: {why}", token_file.display()))?;
     readied.said.push(format!("the caller token {} is made", token_file.display()));
   }
@@ -127,13 +127,15 @@ fn make_parent(path: &Path) -> Result<(), String> {
   }
 }
 
-/// A token of 32 random bytes as hex, read from the system's random source.
-fn fresh_token() -> Result<String, String> {
+/// A token of `prefix` before 32 random bytes as hex, read from the system's random source.
+fn fresh_token(prefix: &str) -> Result<String, String> {
   let mut bytes = [0u8; 32];
 
   std::fs::File::open("/dev/urandom")
     .and_then(|mut source| source.read_exact(&mut bytes))
     .map_err(|why| format!("no random bytes could be read for the caller token: {why}"))?;
 
-  Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+  let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+
+  Ok(format!("{prefix}{hex}"))
 }

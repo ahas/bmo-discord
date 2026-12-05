@@ -22,6 +22,16 @@ impl Drop for Root {
   }
 }
 
+/// Whether `token` has the shape a secret scan's `sk-key` finds: `sk-` and at least 20 characters of
+/// letters, digits, `_` and `-`. The shapes' crate is no base library this repository may take, so the shape
+/// is held here.
+fn found_as_sk_key(token: &str) -> bool {
+  token.strip_prefix("sk-").is_some_and(|rest| {
+    rest.len() >= 20
+      && rest.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+  })
+}
+
 #[test]
 fn a_deployment_lays_the_token_the_declaration_and_the_env_lines_once() {
   let dir = Root::new("once");
@@ -38,7 +48,13 @@ fn a_deployment_lays_the_token_the_declaration_and_the_env_lines_once() {
   let env = std::fs::read_to_string(root.join("env/discord.env")).unwrap();
 
   assert!(first.declared);
-  assert_eq!(token.trim().len(), 64);
+  let hex = token
+    .trim()
+    .strip_prefix("sk-bmo-")
+    .unwrap_or_else(|| panic!("{token} lacks the prefix"));
+  assert_eq!(hex.len(), 64);
+  assert!(hex.bytes().all(|byte| byte.is_ascii_hexdigit()));
+  assert!(found_as_sk_key(token.trim()));
   assert!(declaration.contains("personal_nodes = true"));
   assert!(declaration.contains("discord-node.token"));
   assert_eq!(env_file_value(&env, "BMO_DISCORD_NODE_URL").as_deref(), Some("http://127.0.0.1:4100"));
@@ -66,4 +82,23 @@ fn a_node_service_whose_configuration_does_not_read_leaves_its_address_unset() {
   assert!(readied.declared);
   assert_eq!(env_file_value(&env, "BMO_DISCORD_NODE_URL"), None);
   assert!(readied.said.iter().any(|line| line.contains("BMO_DISCORD_NODE_URL is left unset")));
+}
+
+#[test]
+fn a_caller_token_made_before_the_prefix_is_kept() {
+  let dir = Root::new("bare");
+  let token = dir.0.join("env/discord-node.token");
+  let bare = format!("{}\n", "a1".repeat(32));
+  std::fs::create_dir_all(token.parent().unwrap()).unwrap();
+  std::fs::write(&token, &bare).unwrap();
+
+  let readied = ready(&dir.0).unwrap();
+
+  assert_eq!(std::fs::read_to_string(&token).unwrap(), bare);
+  assert!(
+    readied
+      .said
+      .iter()
+      .any(|line| line.starts_with("the caller token") && line.ends_with("stands"))
+  );
 }

@@ -146,11 +146,13 @@ pub struct Policy {
   pub node_caller: NodeCallerPolicy,
 }
 
-/// How a deployment readies the person road: paths under the data root, and the caller's name.
+/// How a deployment readies the person road: paths under the data root, the caller's name and its
+/// token's prefix.
 #[derive(Deserialize)]
 pub struct NodeCallerPolicy {
   pub name: String,
   pub token_file: String,
+  pub token_prefix: String,
   pub callers_folder: String,
   pub node_config: String,
   pub env_file: String,
