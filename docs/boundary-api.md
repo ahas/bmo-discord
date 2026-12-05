@@ -24,7 +24,8 @@ flowchart LR
   G -->|gateway socket, REST| DC[Discord]
   S -->|target, runs, file| N[node service]
   N -->|hub| P[discord-person on a person's node]
-  P -->|REST as the person's account| DC
+  P -->|REST and gateway socket as the person's account| DC
+  S -->|seam: person-heard| G
 ```
 
 The service is also what reaches a person's own account: the call is run on the node their messenger account

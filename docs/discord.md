@@ -64,9 +64,10 @@ confirmation answered.
   message a room says, the owner's among them, is delivered on it.
 - **`human-reader` and `human-avatar` are an account that is a person's own, sending.** They stand on the bot
   account too, since what they say is read back on its socket, and on the owner's account being confirmed or a
-  person road standing. They read nothing of their own, so neither delivers a message an answer could be pinned
-  to. What the owner's account sends, and in which rooms, is 「The owner's account」; what a person's own account
-  sends is `docs/people.md`.
+  person road standing. The owner's account confirmed by the gateway reads nothing of its own; a person's account
+  on the person road is read by a resident on its node, whose one-to-one lines are handed over through that
+  account (`docs/people.md`, 「Reading」). What the owner's account sends, and in which rooms, is 「The owner's
+  account」; what a person's own account sends and reads is `docs/people.md`.
 - **`own-account` is `unsupported`.** It would run on an account made for the agent, which Discord's terms
   forbid automating and which nobody here has decided to risk; its reason is the terms' own words, as
   `policy/discord.toml` holds them, and no setting makes it active.

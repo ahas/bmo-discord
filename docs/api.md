@@ -188,7 +188,7 @@ them asks Discord anything.
 
 | Route | Body | Answers |
 |---|---|---|
-| `PUT /rooms/{roomId}/messages/{messageId}` | a message as bmo-chat's `docs/contract.md` states it, with `origin`, `senderId`, `senderName`, `sentAt`, `text`, `replyToMessageId`, `via`, `album`, `mode`, `context`, `room`, `files` and `gathering` | 201 where the receiving side did not hold the message before, 200 where it did, with the message as held |
+| `PUT /rooms/{roomId}/messages/{messageId}` | a message as bmo-chat's `docs/contract.md` states it, with `origin`, `senderId`, `senderName`, `sentAt`, `text`, `replyToMessageId`, `via`, `album`, `mode`, `context`, `room`, `files` and `gathering`; query `accountId` (optional), the person's account a line read through it is handed over through | 201 where the receiving side did not hold the message before, 200 where it did, with the message as held |
 
 A message the receiving side could not take is answered with its own error shape and status, so `not-ready`
 reaches the hand-over as it came. A hand-over is offered again only while nothing listens at the receiving
