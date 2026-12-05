@@ -181,27 +181,28 @@ flowchart LR
 - **The service reads every account the receiving side asks for.** Every `accounts_every_seconds` it pages
   `GET /accounts?via=discord` and keeps one pump going for each account on a node; an account gone or moved to
   another node has its pump stopped and its resident told to stand down. The rooms the listing marks `read` are
-  turned into their channels through the gateway (`GET /rooms/{roomId}/channel`, asked once a room), a person's
-  own one-to-one left out, and each pump names those guild channels to the resident.
+  turned into their channels through the gateway (`GET /rooms/{roomId}/channel`, asked once a room), and each
+  pump names those channels to the resident.
 - **A pump is a run of the program with the act `pump`.** It signs the account in where the folder holds no
   session, lets go of the lines the service named as taken, writes the channels to read into the resident's
   settings, starts the resident where none beats, and waits up to `pump_wait_seconds` for lines, answering at most
   `pump_lines` of them with the resident's state.
 - **The resident** is the same program started again so it outlives the run: as a transient user unit on Linux
   (`systemd-run --user`, else `setsid`) and as a process WMI creates on Windows. It holds Discord's socket as
-  the account with the kept session. It learns the account's one-to-ones and its guilds' text and announcement
+  the account with the kept session. It learns the account's one-to-ones, its group conversations and its guilds' text and announcement
   channels from `READY`, `GUILD_CREATE`, `GUILD_DELETE` and the channel events, writes them into `rooms.json`,
   and asks the socket for every guild it is in (opcode 37, `subscribe_batch` guilds a frame), since a guild past
   Discord's large threshold sends a user account its lines only once asked. It lays into `heard/` whole every
-  line said or changed in a one-to-one, every line the account itself says in a guild, and every line said in a
-  guild channel the last pump named, re-reading the settings at each beat. It writes its beat every
+  line said or changed in a one-to-one, every line the account itself says in a guild channel or a group
+  conversation, and every line said in either where the last pump named its channel, re-reading the settings at each beat. It writes its beat every
   `beat_every_seconds` and stands down when told to, when another resident took its place, or after
   `unpumped_seconds` with no pump. A socket Discord closes for authentication drops the session, so the next pump
   signs in again.
 - **Each line goes through the gateway:** `POST /person-heard` numbers the room, numbers the writer and the
   message, and hands the line over in `human-reader` naming the account (`?accountId=` on the hand-over, which
   the service passes to the receiving side). A one-to-one's room is numbered under `person:<account>:<channel>`,
-  private to the other party and titled by their name. A guild channel's room is the channel's own, numbered
+  private to the other party and titled by their name; a group conversation's under the same, private to
+  nobody and titled by its name or its people's. A guild channel's room is the channel's own, numbered
   under its bare id as the bot's socket numbers it, titled by the channel's name, with the account's number as
   its identity. A guild channel the bot account reads itself (it is in the channel's guild as its own socket
   last said, and Discord shows it the channel, asked once every ten minutes; a guild the socket says it is not

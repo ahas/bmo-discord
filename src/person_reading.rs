@@ -49,7 +49,7 @@ async fn read(road: Arc<PersonRoad>, gateway: Gateway, receiver: Arc<dyn ChatRec
   let mut said: Option<String> = None;
   let read_sets: ReadSets = Arc::default();
   // The guild channel behind each room number, none for a room that is not one; a room's channel never changes.
-  let mut channels: HashMap<i64, Option<String>> = HashMap::new();
+  let mut channels: HashMap<i64, String> = HashMap::new();
 
   loop {
     match accounts(receiver.as_ref()).await {
@@ -57,7 +57,7 @@ async fn read(road: Arc<PersonRoad>, gateway: Gateway, receiver: Arc<dyn ChatRec
         said = None;
         let mut sets = HashMap::new();
         for (account, asked) in &wanted {
-          sets.insert(*account, guild_channels(&gateway, &mut channels, &asked.rooms).await);
+          sets.insert(*account, read_channels(&gateway, &mut channels, &asked.rooms).await);
         }
         if let Ok(mut held) = read_sets.lock() {
           *held = sets;
@@ -109,22 +109,18 @@ async fn read(road: Arc<PersonRoad>, gateway: Gateway, receiver: Arc<dyn ChatRec
   }
 }
 
-/// The guild channels behind the rooms named: a room the gateway numbers as a person's one-to-one, or cannot
-/// name a channel of now, stands for none.
-async fn guild_channels(
-  gateway: &Gateway,
-  known: &mut HashMap<i64, Option<String>>,
-  rooms: &[i64],
-) -> Vec<String> {
+/// The channels behind the rooms named, a person's own as much as a guild's: a room the gateway cannot name a
+/// channel of now stands for none.
+async fn read_channels(gateway: &Gateway, known: &mut HashMap<i64, String>, rooms: &[i64]) -> Vec<String> {
   let mut read = Vec::new();
 
   for room in rooms {
     if !known.contains_key(room)
       && let Ok(channel) = gateway.room_channel(*room, None).await
     {
-      known.insert(*room, channel.person_account.is_none().then_some(channel.channel_id));
+      known.insert(*room, channel.channel_id);
     }
-    if let Some(Some(channel)) = known.get(room) {
+    if let Some(channel) = known.get(room) {
       read.push(channel.clone());
     }
   }

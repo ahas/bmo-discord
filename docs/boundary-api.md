@@ -117,7 +117,7 @@ one. A failure is answered with the protocol's error shape.
 | `GET /hearing` | | what the bot account's socket hears beside messages: `peopleTyping` and `presence`, each `heard` (boolean) and `reason` (string or null) |
 | `GET /rooms/{roomId}/channel` | query `messageId` (optional) | the person road's numbers: `channelId`, `personAccount` and `messageId` (`docs/api.md`, 「A person's account」). 404 `not-found` where the number is not one of this provider's rooms |
 | `POST /people` | `users`, `numbers` | `people`, each `user` and `number`: the number of each account named, given on first sight, and the account behind each number named |
-| `POST /person-rooms` | `account`, `rooms` of `channel`, `user`, `title`, `guild` | `rooms`, each `channel`, `roomId`, `privateTo` and `botReads`: a person's own one-to-ones and guild channels numbered, or read where they stand already |
+| `POST /person-rooms` | `account`, `rooms` of `channel`, `user`, `title`, `guild` | `rooms`, each `channel`, `roomId`, `privateTo` and `botReads`: a person's own one-to-ones, group conversations and guild channels numbered, or read where they stand already |
 | `POST /person-sends` | `roomId`, `message`, `voice`, `account`, `prefix` | `messageId`: the number of a message that went out through a person's account, which is marked as this provider's own, with the account it went out in and the mark it went behind |
 | `POST /person-heard` | `account`, `line` (one line a person's resident read: `name`, `kind`, `message`, `account`, `recipients`, `title`) | `handed`: the line numbered into its room and handed over through the account, false where it was the road's own send read back or a guild channel's the bot reads itself |
 

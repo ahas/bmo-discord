@@ -495,3 +495,51 @@ test("a guild the bot account's socket says it is not in settles a channel's rea
   }
 });
 
+
+test("a guild channel's line two people's accounts both read is handed over once", async () => {
+  const shared = "622";
+  const service = new Service(`http://127.0.0.1:${discord.port}`, routeToken);
+  const line = (reader: string) => ({
+    name: "0004-7301.json",
+    kind: "created" as const,
+    message: { id: "7301", channel_id: shared, guild_id: "890", content: "line 7301", timestamp: "2026-01-02T03:04:05.000Z", author: { id: strangerAccount, username: "tester" } },
+    account: reader,
+    recipients: [],
+    title: "shared",
+  });
+  handedPaths.length = 0;
+
+  expect(await discordProvider.personHeard({ account: 42, line: line(personAccount) }, service)).toEqual({ handed: true });
+  expect(await discordProvider.personHeard({ account: 43, line: line(contactAccount) }, service)).toEqual({ handed: false });
+  expect(handedPaths).toEqual([`/rooms/${await heldRoom(shared)}/messages/1?accountId=42`]);
+});
+
+test("a group conversation read through a person's account is their own room, private to nobody and titled by it", async () => {
+  const account = 42;
+  const group = "630";
+  const service = new Service(`http://127.0.0.1:${discord.port}`, routeToken);
+  handed.length = 0;
+  handedPaths.length = 0;
+
+  expect(await discordProvider.personHeard({
+    account,
+    line: {
+      name: "0005-7401.json",
+      kind: "created",
+      message: { id: "7401", channel_id: group, content: "who is coming", timestamp: "2026-01-02T03:04:05.000Z", author: { id: contactAccount, username: "tester" } },
+      account: personAccount,
+      recipients: [{ id: contactAccount, username: "tester" }, { id: strangerAccount, username: "other" }],
+      title: "Trip",
+    },
+  }, service)).toEqual({ handed: true });
+
+  const room = await heldRoom(`person:${account}:${group}`);
+
+  expect(handedPaths).toEqual([`/rooms/${room}/messages/1?accountId=${account}`]);
+  expect(handed[0]?.room).toEqual({ kind: "group", identity: await numberOf(personAccount), privateTo: null });
+  expect((await discordProvider.room(room))?.title).toBe("Trip");
+
+  const listed = await discordProvider.personRooms(account, [{ channel: group, user: "", title: "Trip", guild: null }]);
+
+  expect(listed.rooms).toEqual([{ channel: group, roomId: room, privateTo: null, botReads: false }]);
+});

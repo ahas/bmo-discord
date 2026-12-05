@@ -32,6 +32,7 @@ const GUILD_SUBSCRIPTIONS_BULK: u64 = 37;
 const AUTHENTICATION_FAILED: u16 = 4004;
 /// Discord's channel types for a one-to-one, and for a guild's text and announcement channels.
 const DIRECT: u64 = 1;
+const GROUP_DIRECT: u64 = 3;
 const GUILD_TEXT: u64 = 0;
 const GUILD_ANNOUNCEMENT: u64 = 5;
 
@@ -120,11 +121,13 @@ enum Leave {
 struct Resident {
   folder: PathBuf,
   state: ResidentState,
-  /// The person each of the account's one-to-ones is with, by channel.
+  /// The people of each of the account's one-to-ones and group conversations, by channel.
   channels: HashMap<String, Vec<Value>>,
+  /// The group conversations among those channels, by channel, each with its title.
+  groups: HashMap<String, String>,
   /// The guild text channels the account is in, by channel.
   guild_channels: BTreeMap<String, GuildChannel>,
-  /// The guild channels whose people's words are read, as the pump last named them.
+  /// The guild channels and group conversations whose people's words are read, as the pump last named them.
   read: HashSet<String>,
   /// The lines laid so far, which names each one apart within a microsecond.
   laid: u64,
@@ -139,6 +142,7 @@ impl Resident {
         ..ResidentState::default()
       },
       channels: HashMap::new(),
+      groups: HashMap::new(),
       guild_channels: BTreeMap::new(),
       read: HashSet::new(),
       laid: 0,
@@ -372,6 +376,7 @@ impl Resident {
         self.state.user = data.pointer("/user/id").and_then(Value::as_str).map(str::to_owned);
         let users = data.get("users").and_then(Value::as_array).cloned().unwrap_or_default();
         self.channels.clear();
+        self.groups.clear();
         self.guild_channels.clear();
 
         for channel in data.get("private_channels").and_then(Value::as_array).into_iter().flatten() {
@@ -401,6 +406,7 @@ impl Resident {
       "CHANNEL_DELETE" => {
         let channel = data.get("id").and_then(Value::as_str).unwrap_or_default();
         self.channels.remove(channel);
+        self.groups.remove(channel);
         self.guild_channels.remove(channel);
         self.write_rooms();
       }
@@ -448,6 +454,15 @@ impl Resident {
     let mut rooms: Vec<RoomRow> = Vec::new();
 
     for (channel, people) in &self.channels {
+      if let Some(title) = self.groups.get(channel) {
+        rooms.push(RoomRow {
+          channel: channel.clone(),
+          guild: None,
+          user: None,
+          name: title.clone(),
+        });
+        continue;
+      }
       let person = people.first();
       let user = person.and_then(|person| person.get("id")).and_then(Value::as_str).map(str::to_owned);
       let name = person
@@ -482,9 +497,11 @@ impl Resident {
     );
   }
 
-  /// A one-to-one's person learnt, from the channel's own recipients or the ids READY names beside its users.
+  /// A one-to-one's person, or a group conversation's people and title, learnt from the channel's own recipients
+  /// or the ids READY names beside its users.
   fn learn(&mut self, channel: &Value, users: &[Value]) {
-    if channel.get("type").and_then(Value::as_u64) != Some(DIRECT) {
+    let kind = channel.get("type").and_then(Value::as_u64);
+    if !matches!(kind, Some(DIRECT | GROUP_DIRECT)) {
       return;
     }
     let Some(id) = channel.get("id").and_then(Value::as_str) else {
@@ -503,18 +520,38 @@ impl Resident {
       }
     }
 
+    if kind == Some(GROUP_DIRECT) {
+      let title = channel
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+          people
+            .iter()
+            .filter_map(|person| {
+              ["global_name", "username"]
+                .iter()
+                .find_map(|key| person.get(*key).and_then(Value::as_str))
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+        });
+      self.groups.insert(id.to_owned(), title);
+    }
     self.channels.insert(id.to_owned(), people);
   }
 
   /// A line laid into the folder whole, under a name that sorts by when it was read: one of a one-to-one, one
-  /// the account itself says in a guild, or one said in a guild channel the pump names to be read.
+  /// the account itself says in a guild channel or a group conversation, or one said in either where the pump
+  /// names the channel to be read.
   fn lay(&mut self, kind: HeardKind, message: Value) {
     let channel = message.get("channel_id").and_then(Value::as_str).unwrap_or_default().to_owned();
     let in_guild = message.get("guild_id").is_some_and(|guild| !guild.is_null());
+    let author = message.pointer("/author/id").and_then(Value::as_str);
+    let read = (author.is_some() && author == self.state.user.as_deref()) || self.read.contains(&channel);
     let (recipients, title) = if in_guild {
-      let author = message.pointer("/author/id").and_then(Value::as_str);
-      let own = author.is_some() && author == self.state.user.as_deref();
-      if !own && !self.read.contains(&channel) {
+      if !read {
         return;
       }
       (Vec::new(), self.guild_channels.get(&channel).map(|known| known.name.clone()))
@@ -522,7 +559,11 @@ impl Resident {
       let Some(recipients) = self.channels.get(&channel).cloned() else {
         return;
       };
-      (recipients, None)
+      let title = self.groups.get(&channel).cloned();
+      if title.is_some() && !read {
+        return;
+      }
+      (recipients, title)
     };
 
     let micros = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_micros());

@@ -981,7 +981,8 @@ export const discordProvider: DiscordProvider = {
         continue;
       }
 
-      const privateTo = await archive.providerNumbers().providerSenderId(discordKey, room.user);
+      // A one-to-one names the person it is with; a group conversation names nobody and is private to nobody.
+      const privateTo = room.user === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, room.user);
       const roomId = await archive.providerNumbers().providerChatId(discordKey, personNativeId(spoken, room.channel), room.title);
 
       await archive.chats().setPersonRoom(discordKey, roomId, spoken, privateTo, room.title);
@@ -991,8 +992,8 @@ export const discordProvider: DiscordProvider = {
     return { rooms: held };
   },
 
-  // A line read through a person's own account: a one-to-one's numbered under the native id the road knows it
-  // by, beside the person it is private to, and a guild channel's under the channel's own id; its writer and its
+  // A line read through a person's own account: a one-to-one's or a group conversation's numbered under the native
+  // id the road knows it by, beside the person a one-to-one is private to, and a guild channel's under the channel's own id; its writer and its
   // message numbered, and the line handed over naming the account (docs/people.md, 「Reading」).
   async personHeard(request, service) {
     const machine = chatMachine();
@@ -1013,10 +1014,12 @@ export const discordProvider: DiscordProvider = {
       return await personGuildHeard(archive, service, request, message);
     }
 
+    // A group conversation's line carries its title and is private to nobody; a one-to-one's is private to the
+    // other party and titled by their name.
     const spoken = String(request.account);
     const other = line.recipients.find((user) => typeof user.id === "string" && user.id !== line.account) ?? line.recipients[0];
-    const otherId = typeof other?.id === "string" ? other.id : null;
-    const title = userName(other);
+    const otherId = line.title === null && typeof other?.id === "string" ? other.id : null;
+    const title = line.title ?? userName(other);
     const privateTo = otherId === null ? null : await archive.providerNumbers().providerSenderId(discordKey, otherId);
     const chatId = await archive.providerNumbers().providerChatId(discordKey, personNativeId(spoken, message.channelId), title);
 

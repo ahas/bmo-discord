@@ -68,7 +68,7 @@ async fn the_resident_lays_one_to_ones_own_words_and_read_channels_and_writes_it
   let settings = ResidentSettings {
     socket: format!("ws://127.0.0.1:{port}"),
     client: "test-road".to_owned(),
-    read: vec!["801".to_owned()],
+    read: vec!["801".to_owned(), "711".to_owned()],
   };
   std::fs::write(
     folder.0.join(SETTINGS_FILE),
@@ -103,7 +103,14 @@ async fn the_resident_lays_one_to_ones_own_words_and_read_channels_and_writes_it
         json!({
           "user": { "id": ACCOUNT },
           "users": [{ "id": FRIEND, "global_name": "A Friend" }],
-          "private_channels": [{ "id": "700", "type": 1, "recipient_ids": [FRIEND] }],
+          "private_channels": [
+            { "id": "700", "type": 1, "recipient_ids": [FRIEND] },
+            { "id": "710", "type": 3, "name": null, "recipients": [
+              { "id": FRIEND, "global_name": "A Friend" },
+              { "id": STRANGER, "username": "stranger" },
+            ] },
+            { "id": "711", "type": 3, "name": "Trip", "recipient_ids": [FRIEND, STRANGER] },
+          ],
           "guilds": [{ "id": "G1", "channels": [
             { "id": "801", "type": 0, "name": "general" },
             { "id": "802", "type": 0, "name": "random" },
@@ -120,6 +127,9 @@ async fn the_resident_lays_one_to_ones_own_words_and_read_channels_and_writes_it
       said("802", Some("G1"), STRANGER, "2"),
       said("802", Some("G1"), ACCOUNT, "3"),
       said("700", None, FRIEND, "4"),
+      said("710", None, STRANGER, "5"),
+      said("710", None, ACCOUNT, "6"),
+      said("711", None, STRANGER, "7"),
     ]
     .into_iter()
     .enumerate()
@@ -173,8 +183,14 @@ async fn the_resident_lays_one_to_ones_own_words_and_read_channels_and_writes_it
     .collect();
   assert_eq!(
     laid,
-    vec![("1", Some("general")), ("3", Some("random")), ("4", None)],
-    "a read channel's every line, the account's own words anywhere, and a one-to-one's lines are laid"
+    vec![
+      ("1", Some("general")),
+      ("3", Some("random")),
+      ("4", None),
+      ("6", Some("A Friend, stranger")),
+      ("7", Some("Trip")),
+    ],
+    "a read channel's or group's every line, the account's own words anywhere, and a one-to-one's lines are laid"
   );
   assert_eq!(lines[2].recipients, vec![json!({ "id": FRIEND, "global_name": "A Friend" })]);
   assert!(lines.iter().all(|line| line.account == ACCOUNT));
@@ -193,10 +209,12 @@ async fn the_resident_lays_one_to_ones_own_words_and_read_channels_and_writes_it
     rooms,
     vec![
       room("700", None, Some(FRIEND), "A Friend"),
+      room("710", None, None, "A Friend, stranger"),
+      room("711", None, None, "Trip"),
       room("801", Some("G1"), None, "general"),
       room("802", Some("G1"), None, "random"),
       room("901", Some("G2"), None, "news"),
     ],
-    "the one-to-ones and the guilds' text channels are the rooms; a voice channel is none"
+    "the one-to-ones, the group conversations and the guilds' text channels are the rooms; a voice channel is none"
   );
 }
