@@ -185,8 +185,9 @@ flowchart LR
   pump names those channels to the resident.
 - **A pump is a run of the program with the act `pump`.** It signs the account in where the folder holds no
   session, lets go of the lines the service named as taken, writes the channels to read into the resident's
-  settings, starts the resident where none beats, and waits up to `pump_wait_seconds` for lines, answering at most
-  `pump_lines` of them with the resident's state.
+  settings, starts the resident where none of its own program beats (its state names the program's SHA-256; one of
+  another release still beating is ended first, by the policy's `resident_end_*` command), and waits up to
+  `pump_wait_seconds` for lines, answering at most `pump_lines` of them with the resident's state.
 - **The resident** is the same program started again so it outlives the run: as a transient user unit on Linux
   (`systemd-run --user`, else `setsid`) and as a process WMI creates on Windows. It holds Discord's socket as
   the account with the kept session. It learns the account's one-to-ones, its group conversations and its guilds' text and announcement
@@ -196,7 +197,8 @@ flowchart LR
   line said or changed in a one-to-one, every line the account itself says in a guild channel or a group
   conversation, and every line said in either where the last pump named its channel, re-reading the settings at each beat. It writes its beat every
   `beat_every_seconds` and stands down when told to, when another resident took its place, or after
-  `unpumped_seconds` with no pump. A socket Discord closes for authentication drops the session, so the next pump
+  `unpumped_seconds` with no pump; once another resident took the folder over, its beat no longer writes the
+  state. A socket Discord closes for authentication drops the session, so the next pump
   signs in again.
 - **Each line goes through the gateway:** `POST /person-heard` numbers the room, numbers the writer and the
   message, and hands the line over in `human-reader` naming the account (`?accountId=` on the hand-over, which

@@ -66,6 +66,29 @@ pub fn start(folder: &Path) -> Result<(), String> {
   started_words(&fallback, folder).map_err(|other| format!("{why}; {other}"))
 }
 
+/// A resident of another release ended by its process number, so a pump can start this release's in its place;
+/// a process already gone is no failure.
+pub fn end(pid: u32) {
+  if pid == 0 || pid == std::process::id() {
+    return;
+  }
+  let pid = pid.to_string();
+  let words = if cfg!(windows) {
+    &POLICY.people.resident_end_windows
+  } else {
+    &POLICY.people.resident_end_linux
+  };
+  let words = filled(words, &[("pid", pid.as_str())]);
+  if let Some((head, rest)) = words.split_first() {
+    let _ = std::process::Command::new(head)
+      .args(rest)
+      .stdin(std::process::Stdio::null())
+      .stdout(std::process::Stdio::null())
+      .stderr(std::process::Stdio::null())
+      .status();
+  }
+}
+
 /// The account's part of a unit's name: the folder's own name, kept to letters, digits and dashes.
 fn unit_name(folder: &Path) -> String {
   folder
@@ -131,6 +154,8 @@ struct Resident {
   read: HashSet<String>,
   /// The lines laid so far, which names each one apart within a microsecond.
   laid: u64,
+  /// Whether the resident has written its state once, which takes the folder over from any resident before it.
+  claimed: bool,
 }
 
 impl Resident {
@@ -139,8 +164,10 @@ impl Resident {
       folder: folder.to_owned(),
       state: ResidentState {
         pid: std::process::id(),
+        program: crate::person_run::program_digest(),
         ..ResidentState::default()
       },
+      claimed: false,
       channels: HashMap::new(),
       groups: HashMap::new(),
       guild_channels: BTreeMap::new(),
@@ -153,8 +180,13 @@ impl Resident {
     self.folder.join(name)
   }
 
-  /// The resident's state written with the time of this beat.
+  /// The resident's state written with the time of this beat; once another resident took the folder over, its
+  /// state is left as it is, so the place stays taken and this one stands down.
   fn beat(&mut self) {
+    if self.claimed && resident_state(&self.folder).is_some_and(|state| state.pid != self.state.pid) {
+      return;
+    }
+    self.claimed = true;
     self.state.beat = now_seconds();
     let _ = crate::private_file::write_whole(
       &self.file(&POLICY.people.resident_file),

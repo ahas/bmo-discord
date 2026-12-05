@@ -130,6 +130,8 @@ async fn the_resident_lays_one_to_ones_own_words_and_read_channels_and_writes_it
       said("710", None, STRANGER, "5"),
       said("710", None, ACCOUNT, "6"),
       said("711", None, STRANGER, "7"),
+      said("803", Some("G1"), STRANGER, "8"),
+      said("803", Some("G1"), ACCOUNT, "9"),
     ]
     .into_iter()
     .enumerate()
@@ -142,7 +144,7 @@ async fn the_resident_lays_one_to_ones_own_words_and_read_channels_and_writes_it
     sink
       .send(dispatch(
         "GUILD_CREATE",
-        9,
+        20,
         json!({ "id": "G2", "channels": [{ "id": "901", "type": 0, "name": "news" }] }),
       ))
       .await
@@ -189,8 +191,10 @@ async fn the_resident_lays_one_to_ones_own_words_and_read_channels_and_writes_it
       ("4", None),
       ("6", Some("A Friend, stranger")),
       ("7", Some("Trip")),
+      ("9", None),
     ],
-    "a read channel's or group's every line, the account's own words anywhere, and a one-to-one's lines are laid"
+    "a read channel's or group's every line, the account's own words anywhere (untitled in a channel never \
+     learnt, such as a voice channel's chat), and a one-to-one's lines are laid"
   );
   assert_eq!(lines[2].recipients, vec![json!({ "id": FRIEND, "global_name": "A Friend" })]);
   assert!(lines.iter().all(|line| line.account == ACCOUNT));

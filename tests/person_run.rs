@@ -696,8 +696,11 @@ async fn a_pump_hands_the_lines_read_and_lets_go_of_the_taken() {
   // A resident that beats now stands, so the pump starts none.
   std::fs::write(
     folder.0.join(&POLICY.people.resident_file),
-    json!({ "pid": 1, "beat": bmo_discord::person_run::now_seconds(), "connected": true, "user": ACCOUNT })
-      .to_string(),
+    json!({
+      "pid": 1, "beat": bmo_discord::person_run::now_seconds(), "connected": true, "user": ACCOUNT,
+      "program": bmo_discord::person_run::program_digest(),
+    })
+    .to_string(),
   )
   .expect("the resident's state is laid");
 
@@ -783,4 +786,30 @@ async fn a_stop_leaves_the_word_in_the_folder() {
     }
   );
   assert!(folder.0.join(&POLICY.people.stop_file).exists());
+}
+
+#[test]
+fn a_pump_leaves_a_resident_of_its_own_program_and_replaces_one_of_another_release() {
+  use bmo_discord::person_run::{ResidentState, now_seconds, resident_stands};
+
+  let state = |beat: u64, program: &str| ResidentState {
+    pid: 1,
+    beat,
+    program: program.to_owned(),
+    ..ResidentState::default()
+  };
+  let now = now_seconds();
+  let stale = now - POLICY.people.beat_stale_seconds - 1;
+
+  assert!(resident_stands(Some(&state(now, "this")), "this"));
+  assert!(
+    !resident_stands(Some(&state(now, "")), "this"),
+    "a resident that names no program is an older release's"
+  );
+  assert!(!resident_stands(Some(&state(now, "older")), "this"));
+  assert!(
+    !resident_stands(Some(&state(stale, "this")), "this"),
+    "a resident gone quiet is started again"
+  );
+  assert!(!resident_stands(None, "this"));
 }

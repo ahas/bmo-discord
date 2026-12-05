@@ -98,6 +98,9 @@ subscribe_batch = 50
 resident_linux = ["systemd-run", "--user", "--unit=bmo-discord-{account}", "--collect", "--quiet", "--property=KillMode=mixed", "--property=TimeoutStopSec=15", "{program}", "resident", "{folder}"]
 resident_linux_fallback = ["setsid", "-f", "{program}", "resident", "{folder}"]
 resident_powershell = "$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '\"{program}\" resident \"{folder}\"'; CurrentDirectory = '{folder}'; ProcessStartupInformation = $s }; if ($r.ReturnValue -ne 0) { Write-Error \"Win32_Process Create answered $($r.ReturnValue)\"; exit 1 }"
+# A resident of another release still beating is ended so a pump can start this one's.
+resident_end_linux = ["kill", "{pid}"]
+resident_end_windows = ["taskkill", "/PID", "{pid}", "/F"]
 # A pump waits this long for a line and takes at most this many; a resident whose beat is older is started again.
 pump_wait_seconds = 20
 pump_lines = 100

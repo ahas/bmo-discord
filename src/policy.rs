@@ -74,6 +74,8 @@ pub struct PeoplePolicy {
   pub resident_linux: Vec<String>,
   pub resident_linux_fallback: Vec<String>,
   pub resident_powershell: String,
+  pub resident_end_linux: Vec<String>,
+  pub resident_end_windows: Vec<String>,
   /// How long a pump waits for a line, how many it takes at most, and how old the resident's beat may be
   /// before a pump starts it again, in seconds.
   pub pump_wait_seconds: u64,

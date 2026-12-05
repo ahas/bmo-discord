@@ -2,7 +2,8 @@
 //! carries, that act done against Discord's REST API as the person's account, and one answer printed and
 //! written. The account's session, the token its sign-in was answered with, stands in the account's folder on
 //! the node and nowhere else; a run signs the account in where the folder holds none for the sign-in it is
-//! handed. A pump starts the account's resident where none beats, and hands the lines it read
+//! handed. A pump starts the account's resident where none of its own program beats, ending one of another
+//! release, and hands the lines it read
 //! (`person_resident`).
 //!
 //! Every request is the endpoint Discord documents for a client acting as its own account, with the account's
@@ -458,6 +459,28 @@ pub struct ResidentState {
   pub reason: Option<String>,
   #[serde(default)]
   pub user: Option<String>,
+  /// The SHA-256 of the program the resident runs, empty for a resident of a release that wrote none.
+  #[serde(default)]
+  pub program: String,
+}
+
+/// The SHA-256 of the program running now, empty where its file cannot be read.
+pub fn program_digest() -> String {
+  std::env::current_exe()
+    .and_then(std::fs::read)
+    .map(|bytes| crate::person_road::sha256(&bytes))
+    .unwrap_or_default()
+}
+
+/// Whether a resident stands that a pump of `program` leaves be: one beating lately and running the same program.
+/// One of another release is replaced, and stands down once the new one takes the folder over.
+pub fn resident_stands(state: Option<&ResidentState>, program: &str) -> bool {
+  state.is_some_and(|state| beating(state) && state.program == program)
+}
+
+/// Whether a resident's beat is recent enough that it is taken to run still.
+fn beating(state: &ResidentState) -> bool {
+  now_seconds().saturating_sub(state.beat) < POLICY.people.beat_stale_seconds
 }
 
 /// The file the resident's settings stand in.
@@ -522,10 +545,13 @@ async fn pumped(
   let _ = std::fs::write(folder.join(&POLICY.people.pumped_file), now_seconds().to_string());
   let _ = std::fs::remove_file(folder.join(&POLICY.people.stop_file));
 
-  let beating = resident_state(folder)
-    .is_some_and(|state| now_seconds().saturating_sub(state.beat) < POLICY.people.beat_stale_seconds);
+  let program = program_digest();
+  let state = resident_state(folder);
 
-  if !beating {
+  if !resident_stands(state.as_ref(), &program) {
+    if let Some(state) = state.as_ref().filter(|state| beating(state)) {
+      crate::person_resident::end(state.pid);
+    }
     crate::person_resident::start(folder).map_err(|why| PersonAnswer::Failed {
       reason: fill(&POLICY.people.resident_failed, &[("why", &why)]),
     })?;
