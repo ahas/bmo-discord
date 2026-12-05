@@ -13,7 +13,7 @@ pub const ROUTE_TOKEN: &str = "example-route-token";
 
 /// The person's account a road's tests act for, and the messenger account they set for it.
 pub const PERSON: i64 = 7;
-/// The owner's account number, `BMO_OWNER_ID`.
+/// The owner's account number, `BMO_DISCORD_OWNER_ACCOUNT`.
 pub const OWNERS_ACCOUNT: i64 = 1;
 
 /// Serves `routes` on a free loopback port for as long as the test's runtime lives, and answers the port.

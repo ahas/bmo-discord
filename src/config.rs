@@ -128,7 +128,7 @@ impl Config {
       route_token: given("BMO_DISCORD_ROUTE_TOKEN").unwrap_or_default(),
       receiver_url: given("BMO_DISCORD_RECEIVER_URL").unwrap_or_default(),
       receiver_token: given("BMO_DISCORD_RECEIVER_TOKEN").unwrap_or_default(),
-      owner_account: given("BMO_OWNER_ID").and_then(|id| id.parse().ok()),
+      owner_account: given("BMO_DISCORD_OWNER_ACCOUNT").and_then(|id| id.parse().ok()),
     }
   }
 

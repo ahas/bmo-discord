@@ -30,7 +30,7 @@ flowchart LR
   person's voice that carries none is refused `account-unavailable` with the policy's `messenger_unnamed`, never
   sent through the owner's road in that person's place. Where the road is not configured the provider attaches
   none, bmo-chat refuses a call that carries one before the provider is asked, and a send in a person's voice
-  naming the account `BMO_OWNER_ID` names goes out on the owner's road; one naming any other account is refused
+  naming the account `BMO_DISCORD_OWNER_ACCOUNT` names goes out on the owner's road; one naming any other account is refused
   the same way.
 - **A person's Discord account is reached through a node of theirs alone.** The provider declares `accountWays`
   `node`, so a person's messenger account names the node it connects from, and the console offers that way

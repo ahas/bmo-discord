@@ -132,7 +132,7 @@ stand on it (`docs/api.md`, 「Health」).
 ## The owner's account
 
 The owner's own Discord account, which `human-reader` and `human-avatar` send through for a send that names the
-owner's account, `BMO_OWNER_ID`, while no person road stands (`docs/people.md`, 「Which calls take it」). The
+owner's account, `BMO_DISCORD_OWNER_ACCOUNT`, while no person road stands (`docs/people.md`, 「Which calls take it」). The
 provider holds its token and nothing else of it: no socket is opened on it, and every room is read on the bot
 account's.
 

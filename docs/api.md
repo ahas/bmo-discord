@@ -145,7 +145,7 @@ send into a room that is another person's own one-to-one is refused `platform`; 
 that carries no messenger account, whoever the voice it names.
 
 A send whose `mode` names `human-reader` or `human-avatar` and that carries no messenger account goes out through
-the owner's account only where no person road stands and it names the owner's account, `BMO_OWNER_ID`; any other
+the owner's account only where no person road stands and it names the owner's account, `BMO_DISCORD_OWNER_ACCOUNT`; any other
 is refused `account-unavailable` (`docs/people.md`, 「Which calls take it」). It goes out at the
 provider's pace, in a room that account answers, and only as `text`, `edit` or `typing`. `prefix` belongs to the
 `human-avatar` voice: its words go out behind it, and a send in that voice whose `prefix` is missing or blank is
