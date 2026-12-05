@@ -397,6 +397,7 @@ impl PersonRoad {
     account: i64,
     messenger: &ChatMessengerAccount,
     taken: Vec<String>,
+    read: Vec<String>,
   ) -> PersonAnswer {
     let node = match Self::node_of(messenger) {
       Ok(node) => node,
@@ -406,7 +407,7 @@ impl PersonRoad {
       Ok(sign_in) => sign_in,
       Err(reason) => return PersonAnswer::Refused { reason },
     };
-    let call = self.call_of(PersonAct::Pump { taken }, sign_in);
+    let call = self.call_of(PersonAct::Pump { taken, read }, sign_in);
 
     self.answered_on(&node, account, &call).await
   }

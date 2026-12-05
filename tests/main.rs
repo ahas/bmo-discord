@@ -10,6 +10,7 @@ mod members;
 mod node_caller;
 mod pace;
 mod people;
+mod person_resident;
 mod person_run;
 mod road;
 mod room_modes;

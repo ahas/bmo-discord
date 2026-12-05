@@ -46,13 +46,16 @@ pub struct PeopleAnswer {
   pub people: Vec<PeopleHeld>,
 }
 
-/// One person's own one-to-one, named by its channel, the account it is with and the name its room is titled by.
+/// One room of a person's own account: a one-to-one, named by its channel, the account it is with and the name
+/// its room is titled by; or a guild's channel, named by its channel, its guild and its name, the account empty.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonRoomAsk {
   pub channel: String,
   pub user: String,
   pub title: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub guild: Option<String>,
 }
 
 /// The one-to-ones of one person's own account.
@@ -63,7 +66,8 @@ pub struct PersonRoomsAsk {
   pub rooms: Vec<PersonRoomAsk>,
 }
 
-/// One person's own one-to-one as the store numbers it, and the person it is private to.
+/// One room of a person's own account as the store numbers it, the person a one-to-one is private to, and
+/// whether the bot account reads a guild channel itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonRoomsHeld {
@@ -71,6 +75,8 @@ pub struct PersonRoomsHeld {
   pub room_id: i64,
   #[serde(default)]
   pub private_to: Option<i64>,
+  #[serde(default)]
+  pub bot_reads: bool,
 }
 
 /// Every room named, each with the number it is numbered under.

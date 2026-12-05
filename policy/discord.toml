@@ -80,13 +80,19 @@ api_url = "https://discord.com/api/v10"
 # The socket a person's account is read on where `BMO_DISCORD_PERSON_SOCKET_URL` names none.
 socket_url = "wss://gateway.discord.gg/?v=10&encoding=json"
 # The files of an account's folder on the node: the session a sign-in keeps, the sign-in held up until it
-# changes, the resident's own state, the stamp of the last pump, the word to stand down, and the lines read.
+# changes, the resident's own state, the stamp of the last pump, the word to stand down, the lines read, and the
+# rooms the account is in as the resident last learnt them.
 session_file = "session.json"
 held_file = "held.json"
 resident_file = "resident.json"
 pumped_file = "pumped"
 stop_file = "stop"
 heard_folder = "heard"
+rooms_file = "rooms.json"
+rooms_unknown = "The account's rooms are known once its resident has connected to Discord; ask again shortly."
+# The guilds one subscription asks Discord's socket for at once, kept under the socket's payload limit. A
+# guild past Discord's large threshold sends a user account its messages only once subscribed.
+subscribe_batch = 50
 # How the program starts the account's resident so it outlives the run: a transient user unit on Linux, and a
 # process WMI creates on Windows, outside the run's job. {program}, {folder} and {account} are filled in.
 resident_linux = ["systemd-run", "--user", "--unit=bmo-discord-{account}", "--collect", "--quiet", "--property=KillMode=mixed", "--property=TimeoutStopSec=15", "{program}", "resident", "{folder}"]

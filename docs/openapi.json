@@ -197,7 +197,7 @@
       },
       "PersonRoomsAsk": {
         "type": "object",
-        "description": "The one-to-ones of one person's own account, each named by its channel, the account it is with, and the name its room is titled by.",
+        "description": "The rooms of one person's own account: each one-to-one named by its channel, the account it is with and the name its room is titled by; each guild channel by its channel, its guild and its name, with an empty account.",
         "properties": {
           "account": {
             "type": "integer",
@@ -216,6 +216,13 @@
                 },
                 "title": {
                   "type": "string"
+                },
+                "guild": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The guild a guild channel belongs to; absent or null for a one-to-one."
                 }
               },
               "required": [
@@ -233,7 +240,7 @@
       },
       "PersonRoomsHeld": {
         "type": "object",
-        "description": "One person's own one-to-one as the store numbers it, and the person it is private to.",
+        "description": "One room of a person's own account as the store numbers it, the person a one-to-one is private to, and whether the bot account reads a guild channel itself.",
         "properties": {
           "channel": {
             "type": "string"
@@ -248,12 +255,17 @@
               "null"
             ],
             "format": "int64"
+          },
+          "botReads": {
+            "type": "boolean",
+            "description": "True where the room is a guild channel the bot account reads itself."
           }
         },
         "required": [
           "channel",
           "roomId",
-          "privateTo"
+          "privateTo",
+          "botReads"
         ]
       },
       "PersonRoomsAnswer": {
@@ -324,7 +336,7 @@
       },
       "HeardLine": {
         "type": "object",
-        "description": "One line the resident on a person's node read on the account's socket: the name it is kept under until the service lets it go, whether it was said or changed, the message as Discord's socket gave it, the Discord account the resident reads as, and the people the channel is with.",
+        "description": "One line the resident on a person's node read on the account's socket: the name it is kept under until the service lets it go, whether it was said or changed, the message as Discord's socket gave it, the Discord account the resident reads as, the people a one-to-one is with, and a guild channel's name.",
         "properties": {
           "name": {
             "type": "string"
@@ -347,6 +359,13 @@
             "items": {
               "type": "object"
             }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A guild channel's name; absent or null for a one-to-one."
           }
         },
         "required": [
@@ -949,7 +968,7 @@
     "/person-rooms": {
       "post": {
         "operationId": "personRooms",
-        "summary": "Number a person's own one-to-ones",
+        "summary": "Number the rooms of a person's own account",
         "x-call": {
           "language": "rust",
           "name": "personRooms",

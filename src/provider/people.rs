@@ -196,6 +196,7 @@ impl DiscordProvider {
               channel: channel.clone(),
               user: user.clone(),
               title: String::new(),
+              guild: None,
             })
             .collect(),
         })
@@ -220,6 +221,78 @@ impl DiscordProvider {
         })
       })
       .collect()
+  }
+
+  /// The rooms one person's own account is in, as its resident on the node learnt them: its one-to-ones and its
+  /// guilds' text channels, each numbered by the gateway. A guild channel the bot account reads is answered with
+  /// every voice the room has; one it does not read, and every one-to-one, with the person's own voices alone.
+  pub(super) async fn rooms_of_person(
+    &self,
+    account: Option<i64>,
+    messenger: &ChatMessengerAccount,
+  ) -> Result<Vec<ProviderRoom>, ChatFailure> {
+    let Some(road) = self.road_ref() else {
+      return Err(POLICY.people.person_road.clone().into());
+    };
+    let Some(account) = account else {
+      return Err(POLICY.people.person_node.clone().into());
+    };
+    let rooms = match road.call(account, messenger, PersonAct::Rooms).await {
+      PersonAnswer::Done {
+        done: Done::Rooms { rooms },
+      } => rooms,
+      PersonAnswer::Done { done } => return Err(format!("a room listing was answered {done:?}").into()),
+      PersonAnswer::Refused { reason } | PersonAnswer::Failed { reason } => return Err(reason.into()),
+    };
+
+    if rooms.is_empty() {
+      return Ok(Vec::new());
+    }
+
+    let titles: Vec<String> = rooms
+      .iter()
+      .map(|row| if row.guild.is_some() { row.name.clone() } else { named(Some(&row.name)) })
+      .collect();
+    let held = self
+      .gateway
+      .person_rooms(&PersonRoomsAsk {
+        account,
+        rooms: rooms
+          .iter()
+          .zip(&titles)
+          .map(|(row, title)| PersonRoomAsk {
+            channel: row.channel.clone(),
+            user: row.user.clone().unwrap_or_default(),
+            title: title.clone(),
+            guild: row.guild.clone(),
+          })
+          .collect(),
+      })
+      .await?
+      .rooms;
+
+    Ok(
+      held
+        .into_iter()
+        .map(|held| {
+          let title = rooms
+            .iter()
+            .zip(&titles)
+            .find(|(row, _)| row.channel == held.channel)
+            .map(|(_, title)| title);
+
+          ProviderRoom {
+            id: held.room_id,
+            owns: true,
+            identity: None,
+            kind: RoomKind::Group,
+            private_to: held.private_to,
+            title: title.filter(|title| !title.is_empty()).cloned(),
+            modes: (!held.bot_reads).then(|| vec![ChatVoice::HumanReader, ChatVoice::HumanAvatar]),
+          }
+        })
+        .collect(),
+    )
   }
 
   /// A one-to-one in a person's own account with the contact the number names, numbered as that account's own.
@@ -274,6 +347,7 @@ impl DiscordProvider {
           channel,
           user: recipient,
           title: title.clone(),
+          guild: None,
         }],
       })
       .await?

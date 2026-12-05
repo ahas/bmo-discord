@@ -17,7 +17,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::person_call::{
-  CALL_VARIABLE, ContactRow, Done, FOLDER_VARIABLE, HeardLine, PersonAct, PersonAnswer, PersonCall, SignIn,
+  CALL_VARIABLE, ContactRow, Done, FOLDER_VARIABLE, HeardLine, PersonAct, PersonAnswer, PersonCall,
+  RoomRow, SignIn,
 };
 use crate::person_road::{printed, sha256};
 use crate::policy::{POLICY, fill};
@@ -124,7 +125,8 @@ async fn act(discord: &Discord, call: &PersonCall, folder: &Path) -> Result<Done
     } => discord.wrote(channel, text, reply_to.as_deref()).await,
     PersonAct::Contacts => discord.contacts().await,
     PersonAct::Open { user } => discord.opened(user).await,
-    PersonAct::Pump { taken } => pumped(call, folder, taken).await,
+    PersonAct::Pump { taken, read } => pumped(call, folder, taken, read).await,
+    PersonAct::Rooms => rooms_learnt(folder),
     PersonAct::Stop => Ok(Done::Stopped),
   }
 }
@@ -441,6 +443,9 @@ fn error_codes(said: &Value) -> Vec<String> {
 pub struct ResidentSettings {
   pub socket: String,
   pub client: String,
+  /// The guild channels whose people's words are read, beside the account's own words everywhere.
+  #[serde(default)]
+  pub read: Vec<String>,
 }
 
 /// The resident's own state, which it writes at each beat.
@@ -490,7 +495,12 @@ pub fn waiting_lines(folder: &Path, limit: usize) -> Vec<HeardLine> {
 
 /// One pump: the lines the service let go removed, the resident's settings written, the stamp of this pump
 /// left, the resident started where none beats, and the lines read since taken, waiting a while for one.
-async fn pumped(call: &PersonCall, folder: &Path, taken: &[String]) -> Result<Done, PersonAnswer> {
+async fn pumped(
+  call: &PersonCall,
+  folder: &Path,
+  taken: &[String],
+  read: &[String],
+) -> Result<Done, PersonAnswer> {
   let heard = folder.join(&POLICY.people.heard_folder);
   let _ = std::fs::create_dir_all(&heard);
 
@@ -503,6 +513,7 @@ async fn pumped(call: &PersonCall, folder: &Path, taken: &[String]) -> Result<Do
   let settings = ResidentSettings {
     socket: call.socket.clone(),
     client: call.client.clone(),
+    read: read.to_vec(),
   };
   let _ = crate::private_file::write_whole(
     &folder.join(SETTINGS_FILE),
@@ -536,6 +547,20 @@ async fn pumped(call: &PersonCall, folder: &Path, taken: &[String]) -> Result<Do
     reason: state.reason,
     user: state.user,
   })
+}
+
+/// The rooms the account is in, as the resident last wrote them into the folder; none learnt yet is a failure
+/// of this one time, since the resident writes them once its socket is ready.
+fn rooms_learnt(folder: &Path) -> Result<Done, PersonAnswer> {
+  let text =
+    std::fs::read_to_string(folder.join(&POLICY.people.rooms_file)).map_err(|_| PersonAnswer::Failed {
+      reason: POLICY.people.rooms_unknown.clone(),
+    })?;
+  let rooms: Vec<RoomRow> = serde_json::from_str(&text).map_err(|why| PersonAnswer::Failed {
+    reason: format!("the rooms the resident wrote could not be read: {why}"),
+  })?;
+
+  Ok(Done::Rooms { rooms })
 }
 
 /// The resident told to stand down: the word left in its folder, which it reads at its next beat.

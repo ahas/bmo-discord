@@ -24,10 +24,10 @@ here exactly as they state them.
 The provider declares `text`, `replyTo`, `photo`, `document`, `sticker`, `reaction`, `pin`, `typing`, `edit` and
 `memberList`;
 `peopleTyping` while the bot account's socket runs, and `presence` while it runs with the presence intent
-granted (`docs/discord.md`, 「Typing and presence」); and `contactList` and `startChat` while the person road
-stands, since a person's own account is the only one this provider lists contacts for or starts a conversation in
-(`docs/people.md`, 「Which calls take it」).
-It declares no `fetchMedia`, no `avatars`, no `history`, no `roomList` and no album, audio, voice or delete
+granted (`docs/discord.md`, 「Typing and presence」); and `contactList`, `roomList` and `startChat` while the
+person road stands, since a person's own account is the only one this provider lists contacts or rooms for or
+starts a conversation in (`docs/people.md`, 「Which calls take it」).
+It declares no `fetchMedia`, no `avatars`, no `history` and no album, audio, voice or delete
 send, so the base refuses those before this provider is asked.
 
 Its `bot-account` mode is active where the bot token is set and the gateway does not answer that Discord has
@@ -169,9 +169,9 @@ them asks Discord anything.
 |---|---|---|
 | `GET /rooms/{roomId}/channel` | query `messageId` (optional) | `channelId` (the channel the number stands for), `personAccount` (whose own one-to-one it is, null where it is a room the socket reads) and `messageId` (the platform's own id of the message number the query names, null where the store holds none). 404 `not-found` where the number is not one of this provider's rooms |
 | `POST /people` | `users` (the Discord accounts to number) and `numbers` (the numbers to read back to accounts), either list empty | `people`, each `user` and `number`, one pair for every account named and every number named; an account never numbered before is given its number now |
-| `POST /person-rooms` | `account` and `rooms`, each `channel`, `user` and `title` | `rooms`, each `channel`, `roomId` and `privateTo` (the person the one-to-one is private to, null where the account names none this provider knows) |
+| `POST /person-rooms` | `account` and `rooms`, each `channel`, `user`, `title` and `guild` (the guild of a guild channel, whose `user` is empty; absent for a one-to-one) | `rooms`, each `channel`, `roomId`, `privateTo` (the person the one-to-one is private to, null where the account names none this provider knows, and for a guild channel) and `botReads` (whether the bot account reads a guild channel itself) |
 | `POST /person-sends` | `roomId`, `message` (the id Discord made, null where it gave none), `voice`, `account` (the Discord account it went out in) and `prefix` (the mark an agent's line went behind, null in the person's own voice) | `messageId`, the number this provider gives that message, null where Discord gave it none |
-| `POST /person-heard` | `account` and `line`, one line the person's resident read off Discord's socket: `name`, `kind` (`created` or `edited`), `message` (Discord's message object), `account` (the Discord account the resident reads as) and `recipients` | `handed`: true where the line was numbered into the person's own one-to-one and handed over through `account`, false where it was a line the road itself sent, read back |
+| `POST /person-heard` | `account` and `line`, one line the person's resident read off Discord's socket: `name`, `kind` (`created` or `edited`), `message` (Discord's message object), `account` (the Discord account the resident reads as), `recipients` and `title` (a guild channel's name) | `handed`: true where the line was numbered into its room and handed over through `account`, false where it was a line the road itself sent, read back, or a guild channel's the bot account reads itself |
 
 - **`personAccount` is read from the room's native id**, which is `person:<account>:<channel>` for a person's own
   one-to-one and a bare channel id for every other room; the channel `channelId` answers with is the channel
@@ -180,6 +180,9 @@ them asks Discord anything.
   numbered as, answered in `human-reader` and `human-avatar` alone, with no identity — the bot account is not in
   the channel, so it neither reads it nor speaks in it (`docs/people.md`, 「Numbers」). `GET /rooms/{roomId}`
   answers such a room the same way, and `POST /sends` refuses it whoever the voice.
+- **A guild channel read through people's accounts alone** keeps its bare channel id, and is answered the same
+  way while the bot account has not read it: no identity, the person's voices alone, `POST /sends` refused
+  (`docs/people.md`, 「Reading」).
 - **`POST /person-rooms` numbers or reads, and never both twice**: the room a channel already has is answered
   with the number it holds, its title written over where one is newly named.
 - **`POST /person-sends` marks the message as one this provider sent** — the same mark a send through the owner's

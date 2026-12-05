@@ -482,6 +482,7 @@ impl ChatProvider for DiscordProvider {
 
     if self.people.is_some() {
       can.insert(ChatCapability::ContactList);
+      can.insert(ChatCapability::RoomList);
       can.insert(ChatCapability::StartChat);
     }
 
@@ -572,6 +573,19 @@ impl ChatProvider for DiscordProvider {
   ) -> Result<Vec<ChatContact>, ChatFailure> {
     match messenger {
       Some(messenger) => self.contacts_of_person(account_id, messenger).await,
+      None => Ok(Vec::new()),
+    }
+  }
+
+  /// The rooms one person's own account is in; the deployment's own account lists none, since the rooms a bot
+  /// account stands in are known as its socket hears them.
+  async fn account_rooms_through(
+    &self,
+    account_id: Option<i64>,
+    messenger: Option<&ChatMessengerAccount>,
+  ) -> Result<Vec<ProviderRoom>, ChatFailure> {
+    match messenger {
+      Some(messenger) => self.rooms_of_person(account_id, messenger).await,
       None => Ok(Vec::new()),
     }
   }

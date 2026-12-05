@@ -1,10 +1,11 @@
 //! Reading people's own accounts (docs/people.md, 「Reading」): the service asks the receiving side which
 //! accounts to read, keeps one pump going for each account on a node, and hands every line the account's
 //! resident read on through the gateway, which numbers it and hands it over naming the account. A line is let go
-//! on the node only once the gateway took it, with the next pump.
+//! on the node only once the gateway took it, with the next pump. Each pump names the guild channels of the
+//! rooms the receiving side asks read through the account, so the resident reads their people's words too.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bmo_chat::{AccountsQuery, ChatAccountWay, ChatMessengerAccount, ChatReceiver};
@@ -26,6 +27,15 @@ pub fn spawn(road: Arc<PersonRoad>, gateway: Gateway, receiver: Arc<dyn ChatRece
   tokio::spawn(async move { read(road, gateway, receiver).await })
 }
 
+/// The guild channels each account's pump names to be read, as the last listing asked them.
+type ReadSets = Arc<Mutex<HashMap<i64, Vec<String>>>>;
+
+/// One account the receiving side asks to be read: its node, and the rooms it asks read through it.
+struct Wanted {
+  node: String,
+  rooms: Vec<i64>,
+}
+
 /// One pump going for an account, and the node it reads on.
 struct Pumping {
   node: String,
@@ -37,11 +47,23 @@ async fn read(road: Arc<PersonRoad>, gateway: Gateway, receiver: Arc<dyn ChatRec
   let mut pumps: JoinSet<()> = JoinSet::new();
   let mut pumping: HashMap<i64, Pumping> = HashMap::new();
   let mut said: Option<String> = None;
+  let read_sets: ReadSets = Arc::default();
+  // The guild channel behind each room number, none for a room that is not one; a room's channel never changes.
+  let mut channels: HashMap<i64, Option<String>> = HashMap::new();
 
   loop {
     match accounts(receiver.as_ref()).await {
       Ok(wanted) => {
         said = None;
+        let mut sets = HashMap::new();
+        for (account, asked) in &wanted {
+          sets.insert(*account, guild_channels(&gateway, &mut channels, &asked.rooms).await);
+        }
+        if let Ok(mut held) = read_sets.lock() {
+          *held = sets;
+        }
+        let wanted: HashMap<i64, String> =
+          wanted.into_iter().map(|(account, asked)| (account, asked.node)).collect();
         let gone: Vec<i64> = pumping
           .iter()
           .filter(|(account, held)| wanted.get(account) != Some(&held.node) || held.task.is_finished())
@@ -61,7 +83,13 @@ async fn read(road: Arc<PersonRoad>, gateway: Gateway, receiver: Arc<dyn ChatRec
 
         for (account, node) in wanted {
           pumping.entry(account).or_insert_with(|| Pumping {
-            task: pumps.spawn(pump(road.clone(), gateway.clone(), account, node.clone())),
+            task: pumps.spawn(pump(
+              road.clone(),
+              gateway.clone(),
+              read_sets.clone(),
+              account,
+              node.clone(),
+            )),
             node,
           });
         }
@@ -81,8 +109,32 @@ async fn read(road: Arc<PersonRoad>, gateway: Gateway, receiver: Arc<dyn ChatRec
   }
 }
 
-/// Every account on a node the receiving side asks this provider to read, with its node, page after page.
-async fn accounts(receiver: &dyn ChatReceiver) -> Result<HashMap<i64, String>, bmo_chat::ChatFailure> {
+/// The guild channels behind the rooms named: a room the gateway numbers as a person's one-to-one, or cannot
+/// name a channel of now, stands for none.
+async fn guild_channels(
+  gateway: &Gateway,
+  known: &mut HashMap<i64, Option<String>>,
+  rooms: &[i64],
+) -> Vec<String> {
+  let mut read = Vec::new();
+
+  for room in rooms {
+    if !known.contains_key(room)
+      && let Ok(channel) = gateway.room_channel(*room, None).await
+    {
+      known.insert(*room, channel.person_account.is_none().then_some(channel.channel_id));
+    }
+    if let Some(Some(channel)) = known.get(room) {
+      read.push(channel.clone());
+    }
+  }
+
+  read
+}
+
+/// Every account on a node the receiving side asks this provider to read, with its node and the rooms it asks
+/// read through it, page after page.
+async fn accounts(receiver: &dyn ChatReceiver) -> Result<HashMap<i64, Wanted>, bmo_chat::ChatFailure> {
   let mut wanted = HashMap::new();
   let mut after = None;
 
@@ -101,7 +153,8 @@ async fn accounts(receiver: &dyn ChatReceiver) -> Result<HashMap<i64, String>, b
       if let (ChatAccountWay::Node, Some(node)) = (account.mode, account.node)
         && !node.trim().is_empty()
       {
-        wanted.insert(account.account_id, node);
+        let rooms = account.rooms.iter().filter(|room| room.read).map(|room| room.id).collect();
+        wanted.insert(account.account_id, Wanted { node, rooms });
       }
     }
 
@@ -114,7 +167,7 @@ async fn accounts(receiver: &dyn ChatReceiver) -> Result<HashMap<i64, String>, b
 /// One account's pump: each pump waits on the node for lines a while, and each line it brings is handed to the
 /// gateway. A pump that failed is tried again after a pause that doubles up to its last, each new reason said
 /// once.
-async fn pump(road: Arc<PersonRoad>, gateway: Gateway, account: i64, node: String) {
+async fn pump(road: Arc<PersonRoad>, gateway: Gateway, read_sets: ReadSets, account: i64, node: String) {
   let messenger = ChatMessengerAccount {
     mode: ChatAccountWay::Node,
     handle: None,
@@ -135,7 +188,9 @@ async fn pump(road: Arc<PersonRoad>, gateway: Gateway, account: i64, node: Strin
   };
 
   loop {
-    match road.pump(account, &messenger, taken.clone()).await {
+    let read = read_sets.lock().ok().and_then(|sets| sets.get(&account).cloned()).unwrap_or_default();
+
+    match road.pump(account, &messenger, taken.clone(), read).await {
       PersonAnswer::Done {
         done: Done::Heard {
           lines,

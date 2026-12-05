@@ -108,7 +108,13 @@ pub enum PersonAct {
   Pump {
     #[serde(default)]
     taken: Vec<String>,
+    /// The guild channels whose people's words the receiving side asks read through the account; in every other
+    /// guild channel only the account's own words are read.
+    #[serde(default)]
+    read: Vec<String>,
   },
+  /// The rooms the account is in, as its resident last learnt them from Discord's socket.
+  Rooms,
   /// The resident told to stand down, the account no longer being read on this node.
   Stop,
 }
@@ -167,13 +173,32 @@ pub enum Done {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     user: Option<String>,
   },
+  /// The rooms the account is in, as its resident last learnt them.
+  Rooms {
+    rooms: Vec<RoomRow>,
+  },
   /// The resident was told to stand down.
   Stopped,
 }
 
+/// One room the account is in: a guild's text channel, with its guild, or a one-to-one, with the account it is
+/// with; and the name it goes by, the channel's own or the other party's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomRow {
+  pub channel: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub guild: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub user: Option<String>,
+  #[serde(default)]
+  pub name: String,
+}
+
 /// One line the resident read on the account's socket: the name it is kept under until the service lets it go,
 /// whether it was said or changed, the message as Discord's socket gave it, the account the resident reads as,
-/// and the people the channel is with, as the account's own channel list names them.
+/// the people a one-to-one is with, as the account's own channel list names them, and a guild channel's own
+/// name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HeardLine {
@@ -184,6 +209,8 @@ pub struct HeardLine {
   pub account: String,
   #[serde(default)]
   pub recipients: Vec<serde_json::Value>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub title: Option<String>,
 }
 
 /// Whether a line was said or changed.

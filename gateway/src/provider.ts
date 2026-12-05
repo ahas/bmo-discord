@@ -19,7 +19,7 @@
 import { chatMachine } from "./machine";
 import { discordPolicy, discordWords, fillMarks, senderName } from "./settings";
 import { markOf } from "./avatar";
-import { channelName, directRecipient, editMessage, pin, react, sendFile, sendImage, sendMessage, sendSticker, typing } from "./api";
+import { channelName, channelOf, directRecipient, editMessage, pin, react, sendFile, sendImage, sendMessage, sendSticker, typing } from "./api";
 import { accountFor, accountIdFromToken, botAccount, botTokenMissing, discordConfig, isOwnerVoice, voiceMissing } from "./config";
 import { openGateway } from "./gateway";
 import { parseDispatch } from "./events";
@@ -475,18 +475,22 @@ export interface PersonNumber {
   number: number;
 }
 
-// One person's own one-to-one, named by its channel, the account it is with and the name its room is titled by.
+// One room of a person's own account: a one-to-one, named by its channel, the account it is with and the name
+// its room is titled by; or a guild's channel, named by its channel, its guild and its name, the account empty.
 export interface PersonRoomAsk {
   channel: string;
   user: string;
   title: string;
+  guild: string | null;
 }
 
-// One person's own one-to-one as the store numbers it, and the person it is private to.
+// One room of a person's own account as the store numbers it, the person a one-to-one is private to, and
+// whether the bot account reads a guild channel itself.
 export interface PersonRoomHeld {
   channel: string;
   roomId: number;
   privateTo: number | null;
+  botReads: boolean;
 }
 
 // A line that went out through a person's own Discord account: the room it went into, the message Discord made,
@@ -500,14 +504,15 @@ export interface PersonSend {
 }
 
 // One line the resident on a person's node read on the account's socket, as the service passes it on: whether it
-// was said or changed, the message as Discord's socket gave it, the account the resident reads as, and the people
-// the channel is with (docs/people.md, 「Reading」).
+// was said or changed, the message as Discord's socket gave it, the account the resident reads as, the people a
+// one-to-one is with, and a guild channel's name (docs/people.md, 「Reading」).
 export interface HeardLine {
   name: string;
   kind: "created" | "edited";
   message: Record<string, unknown>;
   account: string;
   recipients: Record<string, unknown>[];
+  title: string | null;
 }
 
 // A line read through a person's own account: the account number the receiving side knows it by, and the line.
@@ -561,6 +566,162 @@ async function roomTitle(channelId: string): Promise<string | null> {
 
     return null;
   }
+}
+
+// How long the answer to whether the bot account sees a channel is kept before Discord is asked again.
+const sightKeptMs = 10 * 60 * 1000;
+const botSight = new Map<string, { sees: boolean; at: number }>();
+
+// Whether the bot account reads a guild channel itself: its socket heard the room, or Discord shows the bot the
+// channel. A channel the bot reads is its socket's, and a person's account reads only the rest (docs/people.md,
+// 「Reading」). With no bot account, it reads none.
+async function botReads(archive: Store, chatId: number, channelId: string): Promise<boolean> {
+  if (await roomVoice(archive, chatId) !== null) {
+    return true;
+  }
+
+  const discord = discordConfig();
+
+  if (discord === null) {
+    return false;
+  }
+
+  const kept = botSight.get(channelId);
+
+  if (kept !== undefined && Date.now() - kept.at < sightKeptMs) {
+    return kept.sees;
+  }
+
+  let sees: boolean;
+
+  try {
+    await channelOf(botAccount(discord), channelId);
+    sees = true;
+  } catch {
+    sees = false;
+  }
+
+  botSight.set(channelId, { sees, at: Date.now() });
+
+  return sees;
+}
+
+// What a guild channel read through a person's account alone is: no socket of this provider stands in it, so it
+// has no identity, and only a person's own voices speak in it.
+async function personChannelRoomOf(archive: Store, chatId: number, channelId: string): Promise<ProviderRoom | null> {
+  const marked = await archive.chats().personChannelRoom(discordKey, chatId);
+
+  if (marked === null || await roomVoice(archive, chatId) !== null) {
+    return null;
+  }
+
+  return {
+    id: chatId,
+    owns: true,
+    identity: null,
+    kind: "group",
+    privateTo: null,
+    title: marked.title === "" ? await roomTitle(channelId) : marked.title,
+    modes: ["human-reader", "human-avatar"],
+  };
+}
+
+// A guild channel's line read through a person's own account: handed over in the channel's own room, the one the
+// bot account's socket would number it under, unless the bot reads the channel itself.
+async function personGuildHeard(
+  archive: Store,
+  service: Service,
+  request: PersonHeard,
+  message: DiscordMessage,
+): Promise<{ handed: boolean }> {
+  const { line } = request;
+  const title = line.title ?? "";
+  const chatId = await archive.providerNumbers().providerChatId(discordKey, message.channelId, title);
+
+  if (await botReads(archive, chatId, message.channelId)) {
+    return { handed: false };
+  }
+
+  if (message.guildId !== null) {
+    await archive.chats().setRoomGuild(discordKey, chatId, message.guildId);
+  }
+
+  await archive.chats().setPersonChannelRoom(discordKey, chatId, title);
+
+  if (line.account !== "") {
+    await archive.chats().markPersonAccount(discordKey, line.account);
+  }
+
+  const identity = line.account === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, line.account);
+
+  return await handPersonLine(archive, service, request, message, chatId, { kind: "group", identity, privateTo: null });
+}
+
+// A line read through a person's own account kept and handed over in its room, naming the account. A line the
+// road sent through the account is kept and not handed, and a line handed before is handed once.
+async function handPersonLine(
+  archive: Store,
+  service: Service,
+  request: PersonHeard,
+  message: DiscordMessage,
+  chatId: number,
+  room: KeptMessage["message"]["room"],
+): Promise<{ handed: boolean }> {
+  const { line } = request;
+  const fromAccount = message.authorId !== "" && message.authorId === line.account;
+  const sentVoice = fromAccount ? await personSendOf(archive, chatId, message) : null;
+  const writerId = message.authorId === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, message.authorId);
+  const kept: KeptMessage = {
+    chatId,
+    messageId: await archive.messages().assignMessageId(discordKey, chatId, message.messageId),
+    message: {
+      origin: message.kind === "edited" ? "edit" : "live",
+      senderId: writerId,
+      senderName: message.authorName,
+      sentAt: message.sentAt,
+      text: wordsOf(message),
+      replyToMessageId: message.replyToId === null
+        ? null
+        : await archive.messages().messageIdOf(discordKey, chatId, message.replyToId),
+      via: discordKey,
+      album: null,
+      mode: sentVoice ?? "human-reader",
+      context: {
+        senderUsername: message.authorName,
+        spokenText: message.text,
+        metadata: message,
+        carriesFile: message.files.length > 0,
+      },
+      room,
+      files: [],
+      gathering: false,
+    },
+  };
+
+  // The road's own line comes back down the account's socket. Its send numbered it and the receiving side
+  // holds it from the send's answer, so it is neither kept again nor answered.
+  if (sentVoice !== null) {
+    return { handed: false };
+  }
+
+  if (message.kind === "edited") {
+    await service.handOver(kept.chatId, kept.messageId, kept.message, request.account);
+
+    return { handed: true };
+  }
+
+  if (!archive.messages().markHandedOver(kept)) {
+    return { handed: false };
+  }
+
+  try {
+    await service.handOver(kept.chatId, kept.messageId, kept.message, request.account);
+  } catch (error) {
+    archive.messages().unmarkHandedOver(kept);
+    throw error;
+  }
+
+  return { handed: true };
 }
 
 export const discordProvider: DiscordProvider = {
@@ -713,6 +874,12 @@ export const discordProvider: DiscordProvider = {
       };
     }
 
+    const personChannel = await personChannelRoomOf(archive, chatId, channel);
+
+    if (personChannel !== null) {
+      return personChannel;
+    }
+
     return {
       id: chatId,
       owns: true,
@@ -775,8 +942,9 @@ export const discordProvider: DiscordProvider = {
   },
 
   // A person's own one-to-ones numbered under the native id each is known by, each beside the person it is
-  // private to and titled by the name newly named. A channel already numbered keeps its number
-  // (docs/people.md, 「Numbers」).
+  // private to and titled by the name newly named; a guild's channel numbered under its own id, as the bot
+  // account's socket numbers it, and marked as read through people's accounts where the bot does not read it.
+  // A channel already numbered keeps its number (docs/people.md, 「Numbers」).
   async personRooms(account, rooms) {
     const machine = chatMachine();
 
@@ -789,20 +957,33 @@ export const discordProvider: DiscordProvider = {
     const held: PersonRoomHeld[] = [];
 
     for (const room of rooms) {
+      if (room.guild !== null) {
+        const roomId = await archive.providerNumbers().providerChatId(discordKey, room.channel, room.title);
+        const reads = await botReads(archive, roomId, room.channel);
+
+        await archive.chats().setRoomGuild(discordKey, roomId, room.guild);
+
+        if (!reads) {
+          await archive.chats().setPersonChannelRoom(discordKey, roomId, room.title);
+        }
+
+        held.push({ channel: room.channel, roomId, privateTo: null, botReads: reads });
+        continue;
+      }
+
       const privateTo = await archive.providerNumbers().providerSenderId(discordKey, room.user);
       const roomId = await archive.providerNumbers().providerChatId(discordKey, personNativeId(spoken, room.channel), room.title);
 
       await archive.chats().setPersonRoom(discordKey, roomId, spoken, privateTo, room.title);
-      held.push({ channel: room.channel, roomId, privateTo });
+      held.push({ channel: room.channel, roomId, privateTo, botReads: false });
     }
 
     return { rooms: held };
   },
 
-  // A line read through a person's own account: its one-to-one numbered under the native id the road knows it
-  // by, beside the person it is private to, its writer and its message numbered, and the line handed over naming
-  // the account. A line the road sent through the account is kept and not handed, and a line handed before is
-  // handed once (docs/people.md, 「Reading」).
+  // A line read through a person's own account: a one-to-one's numbered under the native id the road knows it
+  // by, beside the person it is private to, and a guild channel's under the channel's own id; its writer and its
+  // message numbered, and the line handed over naming the account (docs/people.md, 「Reading」).
   async personHeard(request, service) {
     const machine = chatMachine();
 
@@ -814,8 +995,12 @@ export const discordProvider: DiscordProvider = {
     const { line } = request;
     const message = parseDispatch({ op: 0, t: line.kind === "edited" ? "MESSAGE_UPDATE" : "MESSAGE_CREATE", d: line.message });
 
-    if (message === null || message.guildId !== null) {
+    if (message === null) {
       return { handed: false };
+    }
+
+    if (message.guildId !== null) {
+      return await personGuildHeard(archive, service, request, message);
     }
 
     const spoken = String(request.account);
@@ -832,60 +1017,8 @@ export const discordProvider: DiscordProvider = {
     }
 
     const identity = line.account === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, line.account);
-    const fromAccount = message.authorId !== "" && message.authorId === line.account;
-    const sentVoice = fromAccount ? await personSendOf(archive, chatId, message) : null;
-    const writerId = message.authorId === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, message.authorId);
-    const kept: KeptMessage = {
-      chatId,
-      messageId: await archive.messages().assignMessageId(discordKey, chatId, message.messageId),
-      message: {
-        origin: message.kind === "edited" ? "edit" : "live",
-        senderId: writerId,
-        senderName: message.authorName,
-        sentAt: message.sentAt,
-        text: wordsOf(message),
-        replyToMessageId: message.replyToId === null
-          ? null
-          : await archive.messages().messageIdOf(discordKey, chatId, message.replyToId),
-        via: discordKey,
-        album: null,
-        mode: sentVoice ?? "human-reader",
-        context: {
-          senderUsername: message.authorName,
-          spokenText: message.text,
-          metadata: message,
-          carriesFile: message.files.length > 0,
-        },
-        room: { kind: "group", identity, privateTo },
-        files: [],
-        gathering: false,
-      },
-    };
 
-    // The road's own line comes back down the account's socket. Its send numbered it and the receiving side
-    // holds it from the send's answer, so it is neither kept again nor answered.
-    if (sentVoice !== null) {
-      return { handed: false };
-    }
-
-    if (message.kind === "edited") {
-      await service.handOver(kept.chatId, kept.messageId, kept.message, request.account);
-
-      return { handed: true };
-    }
-
-    if (!archive.messages().markHandedOver(kept)) {
-      return { handed: false };
-    }
-
-    try {
-      await service.handOver(kept.chatId, kept.messageId, kept.message, request.account);
-    } catch (error) {
-      archive.messages().unmarkHandedOver(kept);
-      throw error;
-    }
-
-    return { handed: true };
+    return await handPersonLine(archive, service, request, message, chatId, { kind: "group", identity, privateTo });
   },
 
   // A line that went out through a person's own account: its mark learnt, the account written down as one the
@@ -963,6 +1096,11 @@ export const discordProvider: DiscordProvider = {
     // performs goes into it, whoever the voice it names (docs/people.md, 「Numbers」).
     if (await archive.chats().personRoom(discordKey, request.roomId) !== null) {
       throw platformRefusal(`Room ${request.roomId} is a person's own one-to-one, which that person's own account speaks in alone.`);
+    }
+
+    // A guild channel read through people's own accounts alone: the bot account is not in it either.
+    if (await personChannelRoomOf(archive, request.roomId, channelId) !== null) {
+      throw platformRefusal(`Room ${request.roomId} is a channel the bot account is not in, which people's own accounts speak in alone.`);
     }
 
     // The voice this send speaks with — the one it names, else the room's, else the bot's — and the account

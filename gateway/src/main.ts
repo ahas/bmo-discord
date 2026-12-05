@@ -85,13 +85,13 @@ function roomListOf(value: unknown): PersonRoomAsk[] | null {
       return null;
     }
 
-    const { channel, user, title } = one as Partial<PersonRoomAsk>;
+    const { channel, user, title, guild } = one as Partial<PersonRoomAsk>;
 
-    if (typeof channel !== "string" || typeof user !== "string" || typeof title !== "string") {
+    if (typeof channel !== "string" || typeof user !== "string" || typeof title !== "string" || !isTextOrNone(guild)) {
       return null;
     }
 
-    rooms.push({ channel, user, title });
+    rooms.push({ channel, user, title, guild: guild ?? null });
   }
 
   return rooms;
@@ -137,7 +137,7 @@ function personHeardOf(body: Record<string, unknown> | null): PersonHeard | null
     return null;
   }
 
-  const { name, kind, message, account, recipients } = line as Record<string, unknown>;
+  const { name, kind, message, account, recipients, title } = line as Record<string, unknown>;
   const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
   if (
@@ -147,11 +147,12 @@ function personHeardOf(body: Record<string, unknown> | null): PersonHeard | null
     || typeof account !== "string"
     || !Array.isArray(recipients)
     || !recipients.every(isRecord)
+    || !isTextOrNone(title)
   ) {
     return null;
   }
 
-  const heard: HeardLine = { name, kind, message, account, recipients };
+  const heard: HeardLine = { name, kind, message, account, recipients, title: title ?? null };
 
   return { account: body.account, line: heard };
 }

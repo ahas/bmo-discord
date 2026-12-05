@@ -1,7 +1,7 @@
 # A person's own account
 
 Every person speaks on Discord in their own account, connected from their own node. The deployment's own
-account is the bot's, whose socket reads every room (`docs/discord.md`, 「The socket」), and the platform
+account is the bot's, whose socket reads every room it is in (`docs/discord.md`, 「The socket」), and the platform
 administrator's own account is the owner's road, which stands on the machine the service runs on — his node.
 Every person's own account, the administrator's among them, is reached through the node their messenger account
 names, by a program the service carries there: a run for each call, and a resident that reads the account. This document states that road; the routes and the configuration it stands
@@ -10,7 +10,7 @@ account run here is 「Whose decision it is」.
 
 ```mermaid
 flowchart LR
-  R[the receiving side] -->|send, start, contacts with messengerAccount| S[the service]
+  R[the receiving side] -->|send, start, contacts, rooms with messengerAccount| S[the service]
   S -->|reads users/account/discord-sign-in| E[the person's secret space]
   S -->|target, runs, file| N[the node service]
   N -->|hub| P[discord-person on the person's node]
@@ -25,7 +25,7 @@ flowchart LR
 - **The provider attaches people's accounts where the person road is configured** (bmo-chat's
   `docs/contract.md`, "The account a call is for"). A call that carries a person's messenger account,
   `messengerAccount`, acts in that person's account and in no other: a send of words in their voice, a listing
-  of the people they can write to, and a one-to-one started for them; the owner's account among them, while the
+  of the people they can write to, a listing of the rooms they are in, and a one-to-one started for them; the owner's account among them, while the
   road is configured. A call that carries none is the deployment's own account's, the bot's, and a send in a
   person's voice that carries none is refused `account-unavailable` with the policy's `messenger_unnamed`, never
   sent through the owner's road in that person's place. Where the road is not configured the provider attaches
@@ -81,7 +81,8 @@ flowchart LR
   the writes through it.
 - **What the account's folder keeps:** the session (`session.json`, the token Discord answered the sign-in with,
   beside a digest of the sign-in it is for), a sign-in held up (`held.json`), the resident's state, the stamp of
-  the last pump, and the lines read and not yet let go (`heard/`). Nothing of it leaves the node.
+  the last pump, the resident's settings with the channels to read, the rooms the resident learnt (`rooms.json`),
+  and the lines read and not yet let go (`heard/`). Nothing of it leaves the node.
 
 ## The credential
 
@@ -179,24 +180,41 @@ flowchart LR
 
 - **The service reads every account the receiving side asks for.** Every `accounts_every_seconds` it pages
   `GET /accounts?via=discord` and keeps one pump going for each account on a node; an account gone or moved to
-  another node has its pump stopped and its resident told to stand down.
+  another node has its pump stopped and its resident told to stand down. The rooms the listing marks `read` are
+  turned into their channels through the gateway (`GET /rooms/{roomId}/channel`, asked once a room), a person's
+  own one-to-one left out, and each pump names those guild channels to the resident.
 - **A pump is a run of the program with the act `pump`.** It signs the account in where the folder holds no
-  session, lets go of the lines the service named as taken, starts the resident where none beats, and waits up to
-  `pump_wait_seconds` for lines, answering at most `pump_lines` of them with the resident's state.
+  session, lets go of the lines the service named as taken, writes the channels to read into the resident's
+  settings, starts the resident where none beats, and waits up to `pump_wait_seconds` for lines, answering at most
+  `pump_lines` of them with the resident's state.
 - **The resident** is the same program started again so it outlives the run: as a transient user unit on Linux
   (`systemd-run --user`, else `setsid`) and as a process WMI creates on Windows. It holds Discord's socket as
-  the account with the kept session, learns the account's one-to-ones from `READY` and `CHANNEL_CREATE`, and
-  lays every line said or changed in one of them into `heard/` whole. It writes its beat every
+  the account with the kept session. It learns the account's one-to-ones and its guilds' text and announcement
+  channels from `READY`, `GUILD_CREATE`, `GUILD_DELETE` and the channel events, writes them into `rooms.json`,
+  and asks the socket for every guild it is in (opcode 37, `subscribe_batch` guilds a frame), since a guild past
+  Discord's large threshold sends a user account its lines only once asked. It lays into `heard/` whole every
+  line said or changed in a one-to-one, every line the account itself says in a guild, and every line said in a
+  guild channel the last pump named, re-reading the settings at each beat. It writes its beat every
   `beat_every_seconds` and stands down when told to, when another resident took its place, or after
   `unpumped_seconds` with no pump. A socket Discord closes for authentication drops the session, so the next pump
   signs in again.
-- **Each line goes through the gateway:** `POST /person-heard` numbers the one-to-one under
-  `person:<account>:<channel>`, private to the other party and titled by their name, numbers the writer and the
+- **Each line goes through the gateway:** `POST /person-heard` numbers the room, numbers the writer and the
   message, and hands the line over in `human-reader` naming the account (`?accountId=` on the hand-over, which
-  the service passes to the receiving side). A line handed before is handed once. A line the gateway took is let
-  go with the next pump, so a line is lost to neither a failed hand-over nor a restart.
-- **Guild channels are not read on a person's socket;** they are the bot's socket's. History before the resident
-  started is not walked.
+  the service passes to the receiving side). A one-to-one's room is numbered under `person:<account>:<channel>`,
+  private to the other party and titled by their name. A guild channel's room is the channel's own, numbered
+  under its bare id as the bot's socket numbers it, titled by the channel's name, with the account's number as
+  its identity. A guild channel the bot account reads itself (its socket heard the room, or Discord shows the
+  bot the channel, asked once every ten minutes) is the bot's socket's, and the line is left. A line handed
+  before is handed once. A line the gateway took is let go with the next pump, so a line is lost to neither a
+  failed hand-over nor a restart.
+- **History before the resident started is not walked.**
+- **The rooms a person's account is in are listed** (`roomList`, while the road stands): a run with the act
+  `rooms` answers `rooms.json` as the resident last wrote it, failing with the policy's `rooms_unknown` before it
+  first connected, and the gateway numbers each room (`POST /person-rooms`). A guild channel the bot does not
+  read is answered in the person's voices alone with no identity, and the gateway's own send route refuses it;
+  one the bot reads is answered with every voice the room has. The deployment's own account lists no rooms.
+  A room added from the list is what the receiving side marks `read`, which is what puts its channel in the
+  pumps.
 
 ## Standing up the road
 
@@ -225,9 +243,12 @@ aside, `tests/node_caller.rs` holds the readying.
 The declaration tests hold the person road's declaration and its sign-in fields. The people tests, against a
 stand-in node service and gateway, hold the calls going to the node the account names, the refusals before a
 call, the program laid where it differs, an answer read back from the folder, the reading of an account the
-receiving side lists with its lines handed to the gateway and let go with the next pump, and a hand-over naming
-the account it was read through. The program's tests, against a stand-in Discord, hold the REST calls, the sign-in
+receiving side lists with its lines handed to the gateway and let go with the next pump and the channels of its
+rooms asked read named to the resident, a person's rooms listed and numbered, and a hand-over naming the account
+it was read through. The program's tests, against a stand-in Discord, hold the REST calls, the sign-in
 with a session kept, a code asked for, sent and taken, a captcha and a wrong password held or told, a refused
-session signed in once again, and a pump and a stop in the account's folder. The gateway's people tests hold the
-numbering of a person's rooms and lines, and a line read through a person's account handed over once naming it,
-the road's own line kept back.
+session signed in once again, a pump, a room listing and a stop in the account's folder. The resident's tests,
+against a stand-in of Discord's socket, hold which lines it lays, the rooms it writes down and the guilds it asks
+for. The gateway's people tests hold the numbering of a person's rooms and lines, a line read through a person's
+account handed over once naming it, the road's own line kept back, and a guild channel's line handed over in the
+channel's own room only where the bot does not read it.

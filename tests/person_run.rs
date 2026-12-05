@@ -705,6 +705,7 @@ async fn a_pump_hands_the_lines_read_and_lets_go_of_the_taken() {
     &call(
       PersonAct::Pump {
         taken: vec!["0001-a.json".to_owned(), "../escape".to_owned()],
+        read: vec![CHANNEL.to_owned()],
       },
       9,
     ),
@@ -727,6 +728,46 @@ async fn a_pump_hands_the_lines_read_and_lets_go_of_the_taken() {
   assert!(connected);
   assert_eq!(user.as_deref(), Some(ACCOUNT));
   assert!(folder.0.join(&POLICY.people.pumped_file).exists(), "the pump left its stamp");
+  let settings: bmo_discord::person_run::ResidentSettings = serde_json::from_str(
+    &std::fs::read_to_string(folder.0.join(bmo_discord::person_run::SETTINGS_FILE))
+      .expect("settings were left"),
+  )
+  .expect("the settings are JSON");
+  assert_eq!(settings.read, vec![CHANNEL.to_owned()], "the resident is told the channels to read");
+}
+
+#[tokio::test]
+async fn the_rooms_are_answered_as_the_resident_wrote_them() {
+  let folder = Folder::new("rooms");
+
+  let unknown = run(&call(PersonAct::Rooms, 9), &folder.0).await;
+  std::fs::write(
+    folder.0.join(&POLICY.people.rooms_file),
+    json!([{ "channel": CHANNEL, "guild": "71", "name": "general" }]).to_string(),
+  )
+  .expect("the rooms are laid");
+  let known = run(&call(PersonAct::Rooms, 9), &folder.0).await;
+
+  assert_eq!(
+    unknown,
+    PersonAnswer::Failed {
+      reason: POLICY.people.rooms_unknown.clone()
+    },
+    "before the resident connected, the rooms are not known yet"
+  );
+  assert_eq!(
+    known,
+    PersonAnswer::Done {
+      done: Done::Rooms {
+        rooms: vec![bmo_discord::person_call::RoomRow {
+          channel: CHANNEL.to_owned(),
+          guild: Some("71".to_owned()),
+          user: None,
+          name: "general".to_owned(),
+        }]
+      }
+    }
+  );
 }
 
 #[tokio::test]

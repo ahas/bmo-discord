@@ -66,6 +66,9 @@ pub struct PeoplePolicy {
   pub pumped_file: String,
   pub stop_file: String,
   pub heard_folder: String,
+  pub rooms_file: String,
+  pub rooms_unknown: String,
+  pub subscribe_batch: usize,
   /// How the resident is started to outlive the run: the Linux command, the one tried where it fails, and the
   /// PowerShell line on Windows, each with `{program}`, `{folder}` and `{account}` to fill.
   pub resident_linux: Vec<String>,

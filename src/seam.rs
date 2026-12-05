@@ -155,7 +155,8 @@ impl Gateway {
     self.call(Method::POST, "/people", Some(body)).await
   }
 
-  /// A person's own one-to-ones numbered, each beside the person it is private to.
+  /// The rooms of a person's own account numbered: each one-to-one beside the person it is private to, and each
+  /// guild channel beside whether the bot account reads it.
   pub async fn person_rooms(&self, body: &PersonRoomsAsk) -> Result<PersonRoomsAnswer, GatewayFailure> {
     self.call(Method::POST, "/person-rooms", Some(body)).await
   }

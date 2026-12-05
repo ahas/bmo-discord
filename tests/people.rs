@@ -10,11 +10,13 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use bmo_chat::{
-  ChatAccountWay, ChatContact, ChatContactKind, ChatFailure, ChatMessengerAccount, ChatProvider,
-  ChatRefusal, ChatSend, ChatSendRequest, ChatSendResult, ChatSent, ChatStart, ChatStartRequest,
-  ChatStartResult, ChatVoice,
+  ChatAccountWay, ChatCapability, ChatContact, ChatContactKind, ChatFailure, ChatMessengerAccount,
+  ChatProvider, ChatRefusal, ChatSend, ChatSendRequest, ChatSendResult, ChatSent, ChatStart,
+  ChatStartRequest, ChatStartResult, ChatVoice,
 };
-use bmo_discord::person_call::{CALL_VARIABLE, ContactRow, Done, PersonAct, PersonAnswer, PersonCall};
+use bmo_discord::person_call::{
+  CALL_VARIABLE, ContactRow, Done, PersonAct, PersonAnswer, PersonCall, RoomRow,
+};
 use bmo_discord::person_road::{printed, sha256};
 use bmo_discord::policy::{POLICY, WORDS};
 use bmo_discord::provider::DiscordProvider;
@@ -820,6 +822,74 @@ async fn a_listing_is_numbered_by_the_gateway_and_its_channels_are_rooms() {
 }
 
 #[tokio::test]
+async fn a_persons_rooms_are_their_one_to_ones_and_guild_channels_numbered_by_the_gateway() {
+  let holding = Road::new("rooms", Some("a-token-for-tests"), b"program");
+  let room = |channel: &str, guild: Option<&str>, user: Option<&str>, name: &str| RoomRow {
+    channel: channel.to_owned(),
+    guild: guild.map(str::to_owned),
+    user: user.map(str::to_owned),
+    name: name.to_owned(),
+  };
+  let (provider, node, seam) = road(
+    vec![PersonAnswer::Done {
+      done: Done::Rooms {
+        rooms: vec![
+          room("900", None, Some("111"), ""),
+          room("801", Some("71"), None, "general"),
+          room("802", Some("71"), None, "random"),
+        ],
+      },
+    }],
+    &holding,
+  )
+  .await;
+  seam.numbered(vec![
+    json!({ "channel": "900", "roomId": -8_000_000_000_001i64, "privateTo": 8_000_000_000_000i64 }),
+    json!({ "channel": "801", "roomId": -8_000_000_000_002i64, "privateTo": null, "botReads": false }),
+    json!({ "channel": "802", "roomId": -8_000_000_000_003i64, "privateTo": null, "botReads": true }),
+  ]);
+
+  let listed = provider
+    .account_rooms_through(Some(PERSON), Some(&messenger(Some(NODE))))
+    .await
+    .expect("the listing went round");
+
+  let own = Some(vec![ChatVoice::HumanReader, ChatVoice::HumanAvatar]);
+  let expected =
+    |id: i64, title: &str, private_to: Option<i64>, modes: Option<Vec<ChatVoice>>| bmo_chat::ProviderRoom {
+      id,
+      owns: true,
+      identity: None,
+      kind: bmo_chat::RoomKind::Group,
+      private_to,
+      title: Some(title.to_owned()),
+      modes,
+    };
+  assert_eq!(
+    listed,
+    vec![
+      expected(-8_000_000_000_001, &WORDS.unknown_sender, Some(8_000_000_000_000), own.clone()),
+      expected(-8_000_000_000_002, "general", None, own),
+      expected(-8_000_000_000_003, "random", None, None),
+    ],
+    "a channel the bot reads keeps every voice the room has; the rest speak in the person's own alone"
+  );
+  assert_eq!(
+    carried(&node.asked().program_run().expect("the node was asked").1).act,
+    PersonAct::Rooms
+  );
+  assert_eq!(
+    seam.body("rooms"),
+    Some(json!({ "account": PERSON, "rooms": [
+      { "channel": "900", "user": "111", "title": WORDS.unknown_sender.clone() },
+      { "channel": "801", "user": "", "title": "general", "guild": "71" },
+      { "channel": "802", "user": "", "title": "random", "guild": "71" },
+    ] }))
+  );
+  assert!(provider.declaration().can.contains(&ChatCapability::RoomList));
+}
+
+#[tokio::test]
 async fn the_deployment_lists_nobody_of_its_own() {
   let holding = Road::new("own-contacts", Some("a-token-for-tests"), b"program");
   let (provider, node, _seam) = road(vec![], &holding).await;
@@ -1013,9 +1083,14 @@ impl bmo_chat::ChatReceiver for Reader {
     &self,
     _: bmo_chat::AccountsQuery,
   ) -> Result<bmo_chat::Page<bmo_chat::ReceiverAccount>, ChatFailure> {
-    let account: bmo_chat::ReceiverAccount =
-      serde_json::from_value(json!({ "accountId": PERSON, "mode": "node", "node": NODE }))
-        .expect("an account reads from the protocol's shape");
+    let account: bmo_chat::ReceiverAccount = serde_json::from_value(json!({
+      "accountId": PERSON, "mode": "node", "node": NODE,
+      "rooms": [
+        { "id": ROOM, "listened": true, "read": true, "oldestMessageId": null, "oldestSentAt": null },
+        { "id": ROOM + 1, "listened": true, "read": false, "oldestMessageId": null, "oldestSentAt": null },
+      ],
+    }))
+    .expect("an account reads from the protocol's shape");
     Ok(bmo_chat::Page::whole(vec![account]))
   }
 }
@@ -1028,6 +1103,7 @@ fn heard_line(name: &str) -> bmo_discord::person_call::HeardLine {
     message: json!({ "id": "55", "channel_id": CHANNEL, "content": "hello", "author": { "id": "333" } }),
     account: "2233".to_owned(),
     recipients: vec![json!({ "id": "333", "global_name": "A Friend" })],
+    title: None,
   }
 }
 
@@ -1081,13 +1157,31 @@ async fn an_account_on_a_node_is_read_and_its_lines_go_to_the_gateway_then_are_l
     .filter(|(_, env)| env.contains_key(CALL_VARIABLE))
     .map(|(_, env)| carried(env).act)
     .collect();
-  assert_eq!(calls[0], PersonAct::Pump { taken: vec![] });
+  assert_eq!(
+    calls[0],
+    PersonAct::Pump {
+      taken: vec![],
+      read: vec![CHANNEL.to_owned()]
+    },
+    "the channel of the room asked read, and only that room, is named to the resident"
+  );
   assert_eq!(
     calls[1],
     PersonAct::Pump {
-      taken: vec!["0001-a.json".to_owned()]
+      taken: vec!["0001-a.json".to_owned()],
+      read: vec![CHANNEL.to_owned()]
     },
     "the line the gateway took is let go with the next pump"
+  );
+  assert_eq!(
+    seam
+      .asked()
+      .iter()
+      .filter(|(route, _)| route == "channel")
+      .map(|(_, body)| body.clone())
+      .collect::<Vec<_>>(),
+    vec![json!({ "roomId": ROOM })],
+    "a room's channel is asked of the gateway once"
   );
 }
 

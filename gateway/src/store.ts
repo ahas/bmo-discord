@@ -98,6 +98,10 @@ const schema = `
     title TEXT NOT NULL DEFAULT ''
   );
   CREATE INDEX IF NOT EXISTS person_rooms_by_account ON person_rooms (account);
+  CREATE TABLE IF NOT EXISTS person_channel_rooms (
+    chat_id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT ''
+  );
   CREATE TABLE IF NOT EXISTS person_accounts (
     user_id TEXT PRIMARY KEY
   );
@@ -459,6 +463,26 @@ export class Store {
           .get({ account, senderId }) as { chat_id: number } | null;
 
         return row?.chat_id ?? null;
+      },
+
+      // Writes down that a guild channel's room is read through people's own accounts alone, the bot account not
+      // reading it, under the channel's name. A title of "" leaves the one that stands (docs/people.md,
+      // 「Reading」).
+      setPersonChannelRoom: async (_provider: string, chatId: number, title: string): Promise<void> => {
+        db.query(
+          `INSERT INTO person_channel_rooms (chat_id, title) VALUES ($chatId, $title)
+            ON CONFLICT (chat_id) DO UPDATE SET
+              title = CASE WHEN excluded.title = '' THEN person_channel_rooms.title ELSE excluded.title END`,
+        ).run({ chatId, title });
+      },
+
+      // A guild channel's room read through people's own accounts alone, with its name; null where it is none.
+      personChannelRoom: async (_provider: string, chatId: number): Promise<{ title: string } | null> => {
+        const row = db.query("SELECT title FROM person_channel_rooms WHERE chat_id = $chatId").get({ chatId }) as {
+          title: string;
+        } | null;
+
+        return row === null ? null : { title: row.title };
       },
 
       // Writes down that the person road sends its lines through a Discord account, which is what lets a line

@@ -1,10 +1,11 @@
 //! The account's resident on the person's node (docs/people.md, 「Reading」): the program started again as a
 //! process of its own that outlives the run, holding Discord's socket open as the person's account and laying
-//! each line said in one of the account's one-to-ones into the account's folder, where the next pump takes it.
-//! It writes its beat into the folder, and stands down when told to, when another resident took its place, or
-//! when no pump came for a while.
+//! into the account's folder, where the next pump takes them, each line said in one of the account's
+//! one-to-ones, each line the account itself says in a guild, and each line said in a guild channel the pump
+//! names to be read. It writes its beat and the rooms it learnt into the folder, and stands down when told to,
+//! when another resident took its place, or when no pump came for a while.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -13,7 +14,7 @@ use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
-use crate::person_call::{HeardKind, HeardLine};
+use crate::person_call::{HeardKind, HeardLine, RoomRow};
 use crate::person_run::{ResidentSettings, ResidentState, SETTINGS_FILE, now_seconds, resident_state};
 use crate::policy::{POLICY, fill};
 
@@ -24,10 +25,15 @@ const IDENTIFY: u64 = 2;
 const RECONNECT: u64 = 7;
 const INVALID_SESSION: u64 = 9;
 const HELLO: u64 = 10;
+/// Asks Discord's socket for the events of many guilds at once, which a guild past the large threshold sends a
+/// user account only once asked.
+const GUILD_SUBSCRIPTIONS_BULK: u64 = 37;
 /// The close Discord answers a token it does not take with.
 const AUTHENTICATION_FAILED: u16 = 4004;
-/// Discord's channel type for a one-to-one.
+/// Discord's channel types for a one-to-one, and for a guild's text and announcement channels.
 const DIRECT: u64 = 1;
+const GUILD_TEXT: u64 = 0;
+const GUILD_ANNOUNCEMENT: u64 = 5;
 
 /// The resident started for an account's folder, so it outlives the run that starts it.
 pub fn start(folder: &Path) -> Result<(), String> {
@@ -116,6 +122,10 @@ struct Resident {
   state: ResidentState,
   /// The person each of the account's one-to-ones is with, by channel.
   channels: HashMap<String, Vec<Value>>,
+  /// The guild text channels the account is in, by channel.
+  guild_channels: BTreeMap<String, GuildChannel>,
+  /// The guild channels whose people's words are read, as the pump last named them.
+  read: HashSet<String>,
   /// The lines laid so far, which names each one apart within a microsecond.
   laid: u64,
 }
@@ -129,6 +139,8 @@ impl Resident {
         ..ResidentState::default()
       },
       channels: HashMap::new(),
+      guild_channels: BTreeMap::new(),
+      read: HashSet::new(),
       laid: 0,
     }
   }
@@ -217,6 +229,7 @@ impl Resident {
 
   /// One socket held as the account until it closes, the session changes, or the resident stands down.
   async fn held(&mut self, token: &str, settings: &ResidentSettings) -> Leave {
+    self.read = settings.read.iter().cloned().collect();
     let socket = match tokio_tungstenite::connect_async(settings.socket.as_str()).await {
       Ok((socket, _)) => socket,
       Err(why) => {
@@ -240,6 +253,9 @@ impl Resident {
       tokio::select! {
         _ = beat.tick() => {
           self.beat();
+          if let Some(now) = self.settings() {
+            self.read = now.read.into_iter().collect();
+          }
           if self.standing_down() {
             let _ = sink.close().await;
             return Leave::StandDown;
@@ -315,7 +331,12 @@ impl Resident {
             Some(DISPATCH) => {
               let kind = said.get("t").and_then(Value::as_str).unwrap_or_default();
               let data = said.get("d").cloned().unwrap_or(Value::Null);
-              self.dispatched(kind, data);
+              let joined = self.dispatched(kind, data);
+              for sent in subscriptions(&joined) {
+                if sink.send(Message::text(sent.to_string())).await.is_err() {
+                  return Leave::Again(Duration::ZERO);
+                }
+              }
             }
             _ => {}
           }
@@ -339,27 +360,126 @@ impl Resident {
     Leave::Again(Duration::ZERO)
   }
 
-  /// One event of the socket: the account and its one-to-ones learnt, or a line laid into the folder.
-  fn dispatched(&mut self, kind: &str, data: Value) {
+  /// One event of the socket: the account, its one-to-ones and its guilds' channels learnt, or a line laid into
+  /// the folder. It answers with the guilds the socket is to be asked for, those the account was found in.
+  fn dispatched(&mut self, kind: &str, data: Value) -> Vec<String> {
+    let mut joined = Vec::new();
+
     match kind {
       "READY" => {
         self.state.connected = true;
         self.state.reason = None;
         self.state.user = data.pointer("/user/id").and_then(Value::as_str).map(str::to_owned);
         let users = data.get("users").and_then(Value::as_array).cloned().unwrap_or_default();
+        self.channels.clear();
+        self.guild_channels.clear();
 
         for channel in data.get("private_channels").and_then(Value::as_array).into_iter().flatten() {
           self.learn(channel, &users);
         }
+        for guild in data.get("guilds").and_then(Value::as_array).into_iter().flatten() {
+          joined.extend(self.learn_guild(guild));
+        }
         self.beat();
+        self.write_rooms();
       }
-      "CHANNEL_CREATE" => self.learn(&data, &[]),
+      "GUILD_CREATE" => {
+        joined.extend(self.learn_guild(&data));
+        self.write_rooms();
+      }
+      "GUILD_DELETE" if data.get("unavailable").and_then(Value::as_bool) != Some(true) => {
+        let guild = data.get("id").and_then(Value::as_str).unwrap_or_default();
+        self.guild_channels.retain(|_, channel| channel.guild != guild);
+        self.write_rooms();
+      }
+      "CHANNEL_CREATE" | "CHANNEL_UPDATE" => {
+        self.learn(&data, &[]);
+        let guild = data.get("guild_id").and_then(Value::as_str).unwrap_or_default().to_owned();
+        self.learn_guild_channel(&guild, &data);
+        self.write_rooms();
+      }
+      "CHANNEL_DELETE" => {
+        let channel = data.get("id").and_then(Value::as_str).unwrap_or_default();
+        self.channels.remove(channel);
+        self.guild_channels.remove(channel);
+        self.write_rooms();
+      }
       "MESSAGE_CREATE" => self.lay(HeardKind::Created, data),
       "MESSAGE_UPDATE" if data.get("author").is_some() && data.get("content").is_some() => {
         self.lay(HeardKind::Edited, data);
       }
       _ => {}
     }
+
+    joined
+  }
+
+  /// A guild's text channels learnt from the guild as READY or GUILD_CREATE gives it; the guild's id answered.
+  fn learn_guild(&mut self, guild: &Value) -> Option<String> {
+    let id = guild.get("id").and_then(Value::as_str)?.to_owned();
+    for channel in guild.get("channels").and_then(Value::as_array).into_iter().flatten() {
+      self.learn_guild_channel(&id, channel);
+    }
+    Some(id)
+  }
+
+  /// One guild text channel learnt, or forgotten where it is no longer a text channel.
+  fn learn_guild_channel(&mut self, guild: &str, channel: &Value) {
+    let Some(id) = channel.get("id").and_then(Value::as_str) else {
+      return;
+    };
+    let kind = channel.get("type").and_then(Value::as_u64);
+    if guild.is_empty() || !matches!(kind, Some(GUILD_TEXT | GUILD_ANNOUNCEMENT)) {
+      self.guild_channels.remove(id);
+      return;
+    }
+    let name = channel.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
+    self.guild_channels.insert(
+      id.to_owned(),
+      GuildChannel {
+        guild: guild.to_owned(),
+        name,
+      },
+    );
+  }
+
+  /// The rooms the account is in written into the folder whole, for a run that asks for them.
+  fn write_rooms(&self) {
+    let mut rooms: Vec<RoomRow> = Vec::new();
+
+    for (channel, people) in &self.channels {
+      let person = people.first();
+      let user = person.and_then(|person| person.get("id")).and_then(Value::as_str).map(str::to_owned);
+      let name = person
+        .and_then(|person| {
+          ["global_name", "username"]
+            .iter()
+            .find_map(|key| person.get(*key).and_then(Value::as_str))
+        })
+        .unwrap_or_default()
+        .to_owned();
+      rooms.push(RoomRow {
+        channel: channel.clone(),
+        guild: None,
+        user,
+        name,
+      });
+    }
+    rooms.sort_by(|a, b| a.channel.cmp(&b.channel));
+
+    for (channel, known) in &self.guild_channels {
+      rooms.push(RoomRow {
+        channel: channel.clone(),
+        guild: Some(known.guild.clone()),
+        user: None,
+        name: known.name.clone(),
+      });
+    }
+
+    let _ = crate::private_file::write_whole(
+      &self.file(&POLICY.people.rooms_file),
+      serde_json::to_string(&rooms).unwrap_or_default(),
+    );
   }
 
   /// A one-to-one's person learnt, from the channel's own recipients or the ids READY names beside its users.
@@ -386,14 +506,23 @@ impl Resident {
     self.channels.insert(id.to_owned(), people);
   }
 
-  /// A line of a one-to-one laid into the folder whole, under a name that sorts by when it was read.
+  /// A line laid into the folder whole, under a name that sorts by when it was read: one of a one-to-one, one
+  /// the account itself says in a guild, or one said in a guild channel the pump names to be read.
   fn lay(&mut self, kind: HeardKind, message: Value) {
-    if message.get("guild_id").is_some_and(|guild| !guild.is_null()) {
-      return;
-    }
     let channel = message.get("channel_id").and_then(Value::as_str).unwrap_or_default().to_owned();
-    let Some(recipients) = self.channels.get(&channel).cloned() else {
-      return;
+    let in_guild = message.get("guild_id").is_some_and(|guild| !guild.is_null());
+    let (recipients, title) = if in_guild {
+      let author = message.pointer("/author/id").and_then(Value::as_str);
+      let own = author.is_some() && author == self.state.user.as_deref();
+      if !own && !self.read.contains(&channel) {
+        return;
+      }
+      (Vec::new(), self.guild_channels.get(&channel).map(|known| known.name.clone()))
+    } else {
+      let Some(recipients) = self.channels.get(&channel).cloned() else {
+        return;
+      };
+      (recipients, None)
     };
 
     let micros = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_micros());
@@ -405,6 +534,7 @@ impl Resident {
       message,
       account: self.state.user.clone().unwrap_or_default(),
       recipients,
+      title,
     };
     let heard = self.file(&POLICY.people.heard_folder);
     let _ = std::fs::create_dir_all(&heard);
@@ -414,4 +544,24 @@ impl Resident {
       serde_json::to_string(&line).unwrap_or_default(),
     );
   }
+}
+
+/// A guild text channel the account is in: its guild and its name.
+struct GuildChannel {
+  guild: String,
+  name: String,
+}
+
+/// The subscriptions that ask Discord's socket for the guilds named, in batches kept under its payload limit.
+pub fn subscriptions(guilds: &[String]) -> Vec<Value> {
+  guilds
+    .chunks(POLICY.people.subscribe_batch.max(1))
+    .map(|batch| {
+      let asked: serde_json::Map<String, Value> = batch
+        .iter()
+        .map(|guild| (guild.clone(), json!({ "typing": true, "activities": false, "threads": true })))
+        .collect();
+      json!({ "op": GUILD_SUBSCRIPTIONS_BULK, "d": { "subscriptions": asked } })
+    })
+    .collect()
 }

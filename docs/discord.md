@@ -36,7 +36,7 @@ is set up and what it can do.
 | `key` | `discord` |
 | `label` | the platform's name in the deployment's language pack (「Language」) |
 | `configured` | null where `BMO_DISCORD_TOKEN` is set, else the sentence naming it |
-| `can` | `text`, `replyTo`, `photo`, `document`, `sticker`, `reaction`, `pin`, `typing`, `edit` and `memberList`, as `policy/discord.toml` lists them; `peopleTyping` while the bot account's socket runs, and `presence` while it runs with the presence intent granted (「Typing and presence」); `contactList` and `startChat` while the person road stands, which are a person's own account's calls (`docs/people.md`, 「Which calls take it」) |
+| `can` | `text`, `replyTo`, `photo`, `document`, `sticker`, `reaction`, `pin`, `typing`, `edit` and `memberList`, as `policy/discord.toml` lists them; `peopleTyping` while the bot account's socket runs, and `presence` while it runs with the presence intent granted (「Typing and presence」); `contactList`, `roomList` and `startChat` while the person road stands, which are a person's own account's calls (`docs/people.md`, 「Which calls take it」) |
 | `dialect` | `discord-markdown` (「The dialect」) |
 | `shows` | null |
 | `numbering` | `assigned` for rooms, people and messages, with the rooms' and people's ranges declared (「Numbering」) |
@@ -60,20 +60,22 @@ An inactive mode's reason says what it waits on: the bot token where it is missi
 of the bot token where Discord has not accepted it, and otherwise, for the owner's account, what the gateway's
 confirmation answered.
 
-- **The bot account reads every room.** It is the one account the provider holds a socket for, and every
-  message a room says, the owner's among them, is delivered on it.
+- **The bot account reads every room it is in.** It is the one account the provider holds a socket for here, and
+  every message such a room says, the owner's among them, is delivered on it. A guild channel it is not in is
+  read only through a person's own account (`docs/people.md`, 「Reading」).
 - **`human-reader` and `human-avatar` are an account that is a person's own, sending.** They stand on the bot
   account too, since what they say is read back on its socket, and on the owner's account being confirmed or a
   person road standing. The owner's account confirmed by the gateway reads nothing of its own; a person's account
-  on the person road is read by a resident on its node, whose one-to-one lines are handed over through that
-  account (`docs/people.md`, 「Reading」). What the owner's account sends, and in which rooms, is 「The owner's
+  on the person road is read by a resident on its node, whose one-to-one lines, own words and lines of the
+  guild channels the bot is not in are handed over through that account (`docs/people.md`, 「Reading」). What the owner's account sends, and in which rooms, is 「The owner's
   account」; what a person's own account sends and reads is `docs/people.md`.
 - **`own-account` is `unsupported`.** It would run on an account made for the agent, which Discord's terms
   forbid automating and which nobody here has decided to risk; its reason is the terms' own words, as
   `policy/discord.toml` holds them, and no setting makes it active.
-- **The rooms of the account are not listed.** The provider declares no `roomList`: the bot account cannot ask
-  the platform for the one-to-one channels it is in, and the channels a guild answers with include those the
-  bot cannot read, so no list the platform gives is the rooms the account is in.
+- **The bot account's rooms are not listed.** The bot account cannot ask the platform for the one-to-one channels
+  it is in, and the channels a guild answers with include those the bot cannot read, so no list the platform
+  gives is the rooms the account is in. `roomList` is a person's own account's listing, read off their resident
+  (`docs/people.md`, 「Reading」), and the deployment's own account lists none.
 - **The members of a room are listed** (`memberList`), as the bot account can tell them without a privileged
   intent (「The members of a room」).
 
