@@ -317,7 +317,8 @@ flowchart TD
   socket reading it again, after a reconnect, finds it there; a hand-over that fails takes the mark off again.
 - **A DM channel is a one-to-one with the agent.** A message with no guild sends the gateway to ask the
   platform for the channel, once a run for each such channel, and a channel whose type is a DM writes down
-  its recipient as the person it is with. A guild channel is nobody's.
+  its recipient as the person it is with, which is that person's private room (`docs/api.md`, 「Private
+  rooms」). A guild channel is nobody's.
 - **The owner's words** are filed under the person numbered for `BMO_DISCORD_OWNER_ID`.
 - **A room, a person and a message are numbered in one place, whichever road came to it first.** The gateway's
   store gives the numbers, and the road that reaches a person's own account asks it for them across the seam: the

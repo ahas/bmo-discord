@@ -15,7 +15,7 @@ here exactly as they state them.
 ## What the provider serves
 
 - **The chat protocol's provider routes**, all of them, as bmo-chat's `provider_router` serves them: the
-  declaration, health, sends, the rooms of the account, a room, the owner, a message's files, the dialect
+  declaration, health, sends, the rooms of the account, a room, a person's private room, a message's files, the dialect
   readings and checks, and the avatar routes. This repository adds no public route beside them.
 - **Its own loopback API**, the seam between its two processes, stated below. It is not a route another unit
   calls; both processes listen on `127.0.0.1` only and every route takes `BMO_DISCORD_ROUTE_TOKEN` as its
@@ -71,7 +71,7 @@ Health says whether the provider's processes serve, not whether a Discord applic
 - **Ready** once the gateway answers that it is ready.
 - **Ready with no Discord application.** Where `BMO_DISCORD_TOKEN` is not set the provider is not configured,
   and that is a mode down, not a process failing: the answer is ready, its `reason` names the missing setting
-  and every mode that is down. Every mode then stands inactive, and a send, a room or the owner is answered as
+  and every mode that is down. Every mode then stands inactive, and a send, a room or a private room is answered as
   an unconfigured provider answers it (`docs/discord.md`, 「Refusals」).
 - **Not ready** while the gateway does not answer, while Discord has not yet answered whether it accepts the
   bot token, and once Discord has rejected it; the `reason` says which.
@@ -98,11 +98,12 @@ intent granted. The gateway answers from what it holds and makes no call on Disc
 
 | Route | Query | Answers |
 |---|---|---|
-| `GET /rooms/{roomId}` | | one room: `id`, `owns`, `identity`, `kind` (`owner` or `group`), `privateTo`, `title`. 404 `not-found` where the number is not this provider's |
+| `GET /rooms/{roomId}` | | one room: `id`, `owns`, `identity`, `privateTo`, `title`. 404 `not-found` where the number is not this provider's |
 | `GET /rooms/{roomId}/members` | | `members`, the room's members as bmo-chat's `docs/contract.md` states them, each `person` (number or null), `name` and `statusMessage` (always null). 404 `not-found` with the reason where the members are not held |
 
 `identity` is the sender number the account's own words carry in the room, and `privateTo` is the one person of
-a one-to-one, null for a room of several. `modes` are the voices whose account answers the room: `bot-account`
+a one-to-one, null for a room of several; it alone marks a person's private chat, the channel
+`BMO_DISCORD_OWNER_CHANNEL` names being private to the owner before a line in it is heard. `modes` are the voices whose account answers the room: `bot-account`
 in every room, and `human-reader` and `human-avatar` besides where the owner's account answers it
 (`docs/discord.md`, 「The owner's account」). The service answers the protocol's room with those of them its
 declaration has active, and with every active voice where the gateway names none. With no bot token set the
@@ -114,11 +115,15 @@ member of the guild (`docs/discord.md`, 「The members of a room」). The servic
 `GET /rooms/{roomId}/members` with the gateway's list as it stands, and with the gateway's `not-found` reason as
 its own; with no bot token set it holds no members and does not ask the gateway.
 
-## The owner
+## Private rooms
 
 | Route | Answers |
 |---|---|
-| `GET /owner` | `roomId`, the room to speak into to reach the owner unprompted, or null |
+| `GET /people/{personId}/private-room` | `roomId`, the person's one-to-one with the bot account, or null |
+
+The room is the channel `BMO_DISCORD_OWNER_CHANNEL` names for the owner's number, else a DM of the bot account
+the store has written down as the person's, the first numbered where there are several. The gateway answers from
+what it holds: the bot account opens no conversation as itself, so a person it holds no DM with has none.
 
 ## Sends
 

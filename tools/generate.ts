@@ -65,7 +65,7 @@ function operations(language: Call["language"]): Operation[] {
 }
 
 function rustMethod(operation: Operation): string {
-  const path = operation.path.replaceAll("{roomId}", "{room_id}");
+  const path = operation.path.replaceAll("{roomId}", "{room_id}").replaceAll("{personId}", "{person_id}");
 
   if (operation.name === "health") {
     return `  /// Whether the gateway is ready, and where it is not, why.
@@ -99,10 +99,10 @@ function rustMethod(operation: Operation): string {
 `;
   }
 
-  if (operation.name === "owner") {
-    return `  /// The room to speak into to reach the owner unprompted, or null.
-  pub async fn owner(&self) -> Result<${operation.answer}, GatewayFailure> {
-    self.call(Method::${operation.method}, "${path}", None::<&()>).await
+  if (operation.name === "privateRoom") {
+    return `  /// The room to speak into to reach a person unprompted, their one-to-one with the bot account, or null.
+  pub async fn private_room(&self, person_id: i64) -> Result<${operation.answer}, GatewayFailure> {
+    self.call(Method::${operation.method}, &format!("${path}"), None::<&()>).await
   }
 `;
   }
@@ -195,7 +195,7 @@ function rust(): string {
   return `${header("The service's client of the gateway: the loopback routes the gateway serves in docs/api.md.")}
 use std::fmt;
 
-use bmo_chat::{ChatHealth, ChatMembers, ChatSendRequest, ChatSent, ProviderOwner, ProviderRoom};
+use bmo_chat::{ChatHealth, ChatMembers, ChatSendRequest, ChatSent, ProviderPrivateRoom, ProviderRoom};
 use reqwest::{Client, Method};
 use serde::Serialize;
 use serde::de::DeserializeOwned;

@@ -6,8 +6,6 @@ export type ChatVoice = "bot-account" | "human-reader" | "human-avatar" | "own-a
 
 export type MessageOrigin = "live" | "edit" | "history";
 
-export type RoomKind = "owner" | "group";
-
 export type ChatFileKind =
   | "photo"
   | "video"
@@ -73,7 +71,6 @@ export interface InboundChatContext {
 
 // What the provider already knows of the room a hand-over came from.
 export interface RoomFacts {
-  kind?: RoomKind | null;
   identity?: number | null;
   privateTo?: number | null;
 }
@@ -140,12 +137,11 @@ export interface Heard {
   reason: string | null;
 }
 
-// A room as a provider knows it, and the room to reach the owner in.
+// A room as a provider knows it; `privateTo` alone marks a person's one-to-one with the account.
 export interface ProviderRoom {
   id: number;
   owns: boolean;
   identity: number | null;
-  kind: RoomKind;
   privateTo: number | null;
   title: string | null;
   // The voices whose account answers the room; the service keeps those its declaration has active.
@@ -160,7 +156,8 @@ export interface ChatMember {
   statusMessage: string | null;
 }
 
-export interface ProviderOwner {
+// The room to reach one person unprompted, null where the account holds none.
+export interface ProviderPrivateRoom {
   roomId: number | null;
 }
 

@@ -240,7 +240,7 @@ impl Seam {
         "/rooms/{room_id}",
         get(move |Path(room): Path<i64>| async move {
           Json(json!({
-            "id": room, "owns": true, "identity": 7, "kind": "group", "privateTo": null,
+            "id": room, "owns": true, "identity": 7, "privateTo": null,
             "title": "As The Bot Sees It", "modes": null,
           }))
         }),
@@ -869,7 +869,6 @@ async fn a_persons_rooms_are_their_one_to_ones_and_guild_channels_numbered_by_th
       id,
       owns: true,
       identity: None,
-      kind: bmo_chat::RoomKind::Group,
       private_to,
       title: Some(title.to_owned()),
       modes,

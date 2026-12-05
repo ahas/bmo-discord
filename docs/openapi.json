@@ -597,22 +597,35 @@
         }
       }
     },
-    "/owner": {
+    "/people/{personId}/private-room": {
       "get": {
-        "operationId": "owner",
-        "summary": "The room to reach the owner in",
+        "operationId": "privateRoom",
+        "summary": "A person's one-to-one with the bot account",
         "x-call": {
           "language": "rust",
-          "name": "owner",
-          "answer": "ProviderOwner"
+          "name": "privateRoom",
+          "answer": "ProviderPrivateRoom",
+          "key": "personId"
         },
+        "parameters": [
+          {
+            "name": "personId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "description": "Answered from what the gateway holds: the channel BMO_DISCORD_OWNER_CHANNEL names for the owner's number, else a DM of the bot account the store has written down as the person's; no conversation is opened.",
         "responses": {
           "200": {
-            "description": "The room to speak into to reach the owner unprompted, or null.",
+            "description": "The room to speak into to reach the person unprompted, or null where the gateway holds none.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "../../../base/chat/docs/openapi/provider.json#/components/schemas/ProviderOwner"
+                  "$ref": "../../../base/chat/docs/openapi/provider.json#/components/schemas/ProviderPrivateRoom"
                 }
               }
             }

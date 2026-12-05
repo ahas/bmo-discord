@@ -12,7 +12,7 @@ account made for the agent is run, since Discord's terms forbid automating one.
 
 - **Most behaviour tests are deferred.** The suite holds the declaration, room-modes, hearing, health,
   document-send and members tests against a stand-in gateway, and the gateway's bot-token, owner-account,
-  typing-and-presence and members tests against a stand-in Discord.
+  typing-and-presence, members and private-room tests against a stand-in Discord.
 - **The declaration test** holds the modes and the capabilities the service declares, whatever tokens are set
   and whatever the gateway answers about the owner's account.
 - **The hearing test** holds `peopleTyping` and `presence` declared as the gateway answers it hears each, and

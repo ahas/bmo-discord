@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use bmo_chat::{ChatHealth, ChatMembers, ChatSendRequest, ChatSent, ProviderOwner, ProviderRoom};
+use bmo_chat::{ChatHealth, ChatMembers, ChatSendRequest, ChatSent, ProviderPrivateRoom, ProviderRoom};
 use reqwest::{Client, Method};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -120,9 +120,9 @@ impl Gateway {
     self.call(Method::GET, &format!("/rooms/{room_id}/members"), None::<&()>).await
   }
 
-  /// The room to speak into to reach the owner unprompted, or null.
-  pub async fn owner(&self) -> Result<ProviderOwner, GatewayFailure> {
-    self.call(Method::GET, "/owner", None::<&()>).await
+  /// The room to speak into to reach a person unprompted, their one-to-one with the bot account, or null.
+  pub async fn private_room(&self, person_id: i64) -> Result<ProviderPrivateRoom, GatewayFailure> {
+    self.call(Method::GET, &format!("/people/{person_id}/private-room"), None::<&()>).await
   }
 
   /// Whether the gateway has confirmed the owner's account, and where it has not, why.

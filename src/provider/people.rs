@@ -6,7 +6,7 @@
 use bmo_chat::{
   ChatContact, ChatContactKind, ChatDialect, ChatFailure, ChatMessengerAccount, ChatProvider, ChatRefusal,
   ChatSend, ChatSendRequest, ChatSendResult, ChatSent, ChatStart, ChatStartRequest, ChatStartResult,
-  ChatVoice, ProviderRoom, RoomKind,
+  ChatVoice, ProviderRoom,
 };
 
 use super::DiscordProvider;
@@ -294,7 +294,6 @@ impl DiscordProvider {
         id: held.room_id,
         owns: true,
         identity: None,
-        kind: RoomKind::Group,
         private_to: held.private_to,
         title: title.filter(|title| !title.is_empty()).cloned(),
         modes: Some(own.clone()),
@@ -368,7 +367,6 @@ impl DiscordProvider {
       id: held.room_id,
       owns: true,
       identity: None,
-      kind: RoomKind::Group,
       private_to: held.private_to,
       title: Some(title),
       modes: Some(vec![ChatVoice::HumanReader, ChatVoice::HumanAvatar]),

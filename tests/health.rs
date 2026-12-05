@@ -1,5 +1,5 @@
 //! The service's health (docs/api.md, 「Health」): ready with no Discord application, its reason naming the
-//! missing setting and every mode down, with a send, a room and the owner answered without asking the gateway;
+//! missing setting and every mode down, with a send, a room and a person's private room answered without asking the gateway;
 //! ready once the gateway answers ready with the token set; and not ready where the gateway does not answer or
 //! answers that Discord rejected the token, the bot account's mode waiting on the same.
 
@@ -62,7 +62,7 @@ async fn with_no_bot_token_health_is_ready_and_names_every_mode_down() {
 }
 
 #[tokio::test]
-async fn an_unconfigured_provider_answers_a_send_a_room_and_the_owner_without_the_gateway() {
+async fn an_unconfigured_provider_answers_a_send_a_room_and_a_private_room_without_the_gateway() {
   let unconfigured = provider(false, closed_port());
 
   assert!(matches!(
@@ -70,7 +70,7 @@ async fn an_unconfigured_provider_answers_a_send_a_room_and_the_owner_without_th
     Ok(ChatSendResult::Refused(ChatRefusal::NotReady { .. }))
   ));
   assert!(matches!(unconfigured.room(-8_000_000_000_000).await, Ok(None)));
-  assert!(matches!(unconfigured.owner_room().await, Ok(None)));
+  assert!(matches!(unconfigured.private_room(42).await, Ok(None)));
 }
 
 #[tokio::test]
@@ -117,4 +117,20 @@ async fn a_gateway_that_does_not_serve_is_not_ready_whatever_is_set() {
       "{health:?}"
     );
   }
+}
+
+#[tokio::test]
+async fn a_person_s_private_room_is_the_one_the_gateway_answers_for_that_person() {
+  let port = gateway(
+    Router::new()
+      .route("/people/42/private-room", get(|| async { axum::Json(json!({ "roomId": -9 })) }))
+      .route("/people/43/private-room", get(|| async { axum::Json(json!({ "roomId": null })) })),
+  )
+  .await;
+  let configured = provider(true, port);
+
+  assert_eq!(
+    (configured.private_room(42).await.unwrap(), configured.private_room(43).await.unwrap()),
+    (Some(-9), None)
+  );
 }

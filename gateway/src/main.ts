@@ -51,6 +51,14 @@ function roomIdOf(path: string, tail = ""): number | null {
   return Number.isSafeInteger(roomId) ? roomId : null;
 }
 
+// The person number a person's private-room path names, or null where the path names none.
+function privateRoomPersonOf(path: string): number | null {
+  const match = /^\/people\/(-?\d+)\/private-room$/.exec(path);
+  const person = match?.[1] === undefined ? Number.NaN : Number(match[1]);
+
+  return Number.isSafeInteger(person) ? person : null;
+}
+
 // A whole number a body names, within what a number holds exactly.
 function isNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value);
@@ -207,8 +215,10 @@ async function answer(request: Request): Promise<Response> {
     return Response.json(discordProvider.hearing());
   }
 
-  if (request.method === "GET" && path === "/owner") {
-    return Response.json({ roomId: await discordProvider.ownerRoom() });
+  const privateRoomOf = request.method === "GET" ? privateRoomPersonOf(path) : null;
+
+  if (privateRoomOf !== null) {
+    return Response.json({ roomId: await discordProvider.privateRoom(privateRoomOf) });
   }
 
   // The channel behind a room's number, read before the plain room path so the number is not taken for a room

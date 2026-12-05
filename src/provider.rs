@@ -603,13 +603,14 @@ impl ChatProvider for DiscordProvider {
     }
   }
 
-  /// The owner's room as the gateway answers it; none for an unconfigured provider, without asking.
-  async fn owner_room(&self) -> Result<Option<i64>, ChatFailure> {
+  /// A person's one-to-one with the bot account as the gateway answers it; none for an unconfigured provider,
+  /// without asking.
+  async fn private_room(&self, person: i64) -> Result<Option<i64>, ChatFailure> {
     if self.configured().is_some() {
       return Ok(None);
     }
 
-    let answer = self.gateway.owner().await?;
+    let answer = self.gateway.private_room(person).await?;
 
     Ok(answer.room_id)
   }

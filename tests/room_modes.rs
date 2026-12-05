@@ -13,7 +13,7 @@ use crate::stand_in::{gateway, provider};
 async fn rooms() -> u16 {
   let room = |id: i64, modes: Option<Vec<&'static str>>| {
     json!({
-      "id": id, "owns": true, "identity": 7, "kind": "group", "privateTo": null, "title": "A Room", "modes": modes,
+      "id": id, "owns": true, "identity": 7, "privateTo": null, "title": "A Room", "modes": modes,
     })
   };
   let unnamed = room(-5, None);

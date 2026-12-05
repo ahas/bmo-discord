@@ -222,7 +222,6 @@ test("a person's own one-to-one is numbered under its native id and answered as 
     id: room.roomId,
     owns: true,
     identity: null,
-    kind: "group",
     privateTo: room.privateTo,
     title: "Contact",
     modes: ["human-reader", "human-avatar"],
@@ -334,8 +333,8 @@ test("an agent's line by an account the road speaks through is the agent's, and 
   ]);
   // The agent's own lines are kept and never routed, so they carry no room with them; what is handed over as a
   // person's own words travels with the room as the provider knows it.
-  expect(handed.map((one) => Object.keys(one.room).length)).toEqual([0, 0, 3, 3]);
-  expect(handed[3]?.room).toEqual({ kind: "group", identity, privateTo: null });
+  expect(handed.map((one) => Object.keys(one.room).length)).toEqual([0, 0, 2, 2]);
+  expect(handed[3]?.room).toEqual({ identity, privateTo: null });
   // The marked line the store held no record of is written down as the agent's, so it is known as one after a
   // restart too, and a room the road merely speaks through is never taken for the owner's.
   expect(await store.messages().personSendVoice(discordKey, guildRoom, "6103")).toBe("human-avatar");
@@ -397,7 +396,7 @@ test("a line read through a person's own account is handed over naming the accou
   expect(handed[0]?.text).toBe("hello from a friend");
   expect(handed[0]?.senderId).toBe(await numberOf(contactAccount));
   expect(handed[0]?.mode).toBe("human-reader");
-  expect(handed[0]?.room).toEqual({ kind: "group", identity: await numberOf(personAccount), privateTo: await numberOf(contactAccount) });
+  expect(handed[0]?.room).toEqual({ identity: await numberOf(personAccount), privateTo: await numberOf(contactAccount) });
   expect(await store.chats().personAccount(discordKey, personAccount)).toBe(true);
 
   // A line the road sent through the account comes back down its socket and is kept, not handed.
@@ -434,12 +433,11 @@ test("a guild channel's line read through a person's account is handed over wher
   expect(handedPaths).toEqual([`/rooms/${room}/messages/1?accountId=${account}`]);
   expect(handed[0]?.text).toBe("line 7101");
   expect(handed[0]?.senderId).toBe(await numberOf(strangerAccount));
-  expect(handed[0]?.room).toEqual({ kind: "group", identity: await numberOf(personAccount), privateTo: null });
+  expect(handed[0]?.room).toEqual({ identity: await numberOf(personAccount), privateTo: null });
   expect(await discordProvider.room(room)).toEqual({
     id: room,
     owns: true,
     identity: null,
-    kind: "group",
     privateTo: null,
     title: "quiet",
     modes: ["human-reader", "human-avatar"],
@@ -536,7 +534,7 @@ test("a group conversation read through a person's account is their own room, pr
   const room = await heldRoom(`person:${account}:${group}`);
 
   expect(handedPaths).toEqual([`/rooms/${room}/messages/1?accountId=${account}`]);
-  expect(handed[0]?.room).toEqual({ kind: "group", identity: await numberOf(personAccount), privateTo: null });
+  expect(handed[0]?.room).toEqual({ identity: await numberOf(personAccount), privateTo: null });
   expect((await discordProvider.room(room))?.title).toBe("Trip");
 
   const listed = await discordProvider.personRooms(account, [{ channel: group, user: "", title: "Trip", guild: null }]);

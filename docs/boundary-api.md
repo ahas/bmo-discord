@@ -83,7 +83,7 @@ What the provider hands over:
   agent's number in that room, and the receiving side keeps them and wakes nobody for them.
 - **A file is a mark.** A picture is handed over as the picture mark and any other file as the file mark
   naming it, in the deployment's language pack (`docs/discord.md`, 「Language」); no bytes cross, and the provider declares no `fetchMedia`.
-- **Room facts travel with the hand-over.** `room.kind`, `room.identity` and `room.privateTo` carry what the
+- **Room facts travel with the hand-over.** `room.identity` and `room.privateTo` carry what the
   provider already knows, so the receiving side need not ask for it.
 - **The context** carries the author's handle as `senderUsername`, the words the author typed as
   `spokenText`, Discord's own payload as `metadata`, and `carriesFile` where the message carried a file.
@@ -112,7 +112,7 @@ one. A failure is answered with the protocol's error shape.
 | `POST /sends` | the protocol's `ChatSendRequest`, of a kind the declaration carries, as JSON with every file inline: a file the service received as a part is read from its spool into the body, after the service has refused one larger than the dialect's `fileBytes` | 201 with `messageId` and `missed`; a refusal or a failure in the error shape |
 | `GET /rooms/{roomId}` | | the protocol's `ProviderRoom`, its `modes` the voices whose account answers the room; the service keeps those its declaration has active. 404 `not-found` where the number is not this provider's |
 | `GET /rooms/{roomId}/members` | | the protocol's `ChatMembers`: `members`, each `person`, `name` and `statusMessage` (`docs/discord.md`, 「The members of a room」). 404 `not-found` with the reason where the gateway holds no members of the room |
-| `GET /owner` | | the protocol's `ProviderOwner`: `roomId` (number or null) |
+| `GET /people/{personId}/private-room` | | the protocol's `ProviderPrivateRoom`: `roomId` (number or null), the person's one-to-one with the bot account |
 | `GET /owner-account` | | the protocol's `ChatHealth` read for the owner's account: `ready` once the gateway has confirmed it with Discord, `reason` why not, and `version` |
 | `GET /hearing` | | what the bot account's socket hears beside messages: `peopleTyping` and `presence`, each `heard` (boolean) and `reason` (string or null) |
 | `GET /rooms/{roomId}/channel` | query `messageId` (optional) | the person road's numbers: `channelId`, `personAccount` and `messageId` (`docs/api.md`, 「A person's account」). 404 `not-found` where the number is not one of this provider's rooms |
@@ -150,7 +150,7 @@ The platform's own, kept as they have always been named:
 |---|---|---|
 | `BMO_DISCORD_TOKEN` | both | the application's bot token; the `bot-account` mode is inactive without it |
 | `BMO_DISCORD_OWNER_ID` | gateway | the owner's Discord account id, so the owner's words are filed under the owner's number; the owner's account is confirmed only as this account |
-| `BMO_DISCORD_OWNER_CHANNEL` | gateway | the DM channel that is the owner's one-to-one with the agent; a channel says it is a DM, never whose |
+| `BMO_DISCORD_OWNER_CHANNEL` | gateway | the DM channel that is the owner's one-to-one with the agent, his private room; a channel says it is a DM, never whose |
 | `BMO_DISCORD_STICKERS` | gateway | the agent's stickers as `emoji:id` pairs separated by commas; a sticker asked for by an emoji not paired is refused |
 
 Without `BMO_DISCORD_TOKEN` the provider is not configured and says so, and every mode stays down. That is a

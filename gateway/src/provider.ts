@@ -162,9 +162,35 @@ async function roomVoice(archive: Store, chatId: number): Promise<DiscordAccount
   return voice === "bot-account" ? voice : null;
 }
 
+// The owner's one-to-one with the agent, where the settings name the channel and the store has numbered it. A
+// DM channel says it is a DM and not whose, so the road is told rather than taking the first one it is spoken to
+// in.
+async function ownerRoom(): Promise<number | null> {
+  const machine = chatMachine();
+  const channel = discordConfig()?.ownerChannelId ?? null;
+
+  if (machine === null || channel === null) {
+    return null;
+  }
+
+  return await machine.archive.providerNumbers().knownChatId(discordKey, channel);
+}
+
 // Whether this room is the owner's private chat with the agent.
 function isOwnerRoom(chatId: number, ownerRoom: number | null): boolean {
   return ownerRoom !== null && chatId === ownerRoom;
+}
+
+// The one person a room of the bot account is a one-to-one with: the recipient the store wrote down for a DM,
+// else the owner for the channel the settings name as his, before a line in it has been heard.
+async function privateToOf(archive: Store, discord: DiscordConfig, chatId: number): Promise<number | null> {
+  const written = await archive.chats().privateRoomPerson(discordKey, chatId);
+
+  if (written !== null || !isOwnerRoom(chatId, await ownerRoom())) {
+    return written;
+  }
+
+  return await ownerNumber(archive, discord);
 }
 
 // Whether the owner's account answers a room: it is held and confirmed, it has been heard in the room, and the
@@ -172,7 +198,7 @@ function isOwnerRoom(chatId: number, ownerRoom: number | null): boolean {
 async function ownerAnswers(archive: Store, discord: DiscordConfig, chatId: number): Promise<boolean> {
   return accountFor(discord, "human-reader") !== null
     && ownerConfirmation().confirmed
-    && !isOwnerRoom(chatId, await discordProvider.ownerRoom())
+    && !isOwnerRoom(chatId, await ownerRoom())
     && await archive.chats().ownerHeard(discordKey, chatId);
 }
 
@@ -375,9 +401,8 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
     message: {
       ...kept.message,
       room: {
-        kind: isOwnerRoom(chatId, await discordProvider.ownerRoom()) ? "owner" : "group",
         identity,
-        privateTo: await archive.chats().privateRoomPerson(discordKey, chatId),
+        privateTo: await privateToOf(archive, discord, chatId),
       },
     },
   };
@@ -545,7 +570,7 @@ export interface DiscordProvider {
   personRooms(account: number, rooms: PersonRoomAsk[]): Promise<{ rooms: PersonRoomHeld[] }>;
   personSend(request: PersonSend): Promise<{ messageId: number | null }>;
   personHeard(request: PersonHeard, service: Service): Promise<{ handed: boolean }>;
-  ownerRoom(): Promise<number | null>;
+  privateRoom(person: number): Promise<number | null>;
   ownerAccount(): OwnerConfirmation;
   hearing(): { peopleTyping: Heard; presence: Heard };
   send(request: ChatSendRequest): Promise<ChatSent>;
@@ -621,7 +646,6 @@ async function personChannelRoomOf(archive: Store, chatId: number, channelId: st
     id: chatId,
     owns: true,
     identity: null,
-    kind: "group",
     privateTo: null,
     title: marked.title === "" ? await roomTitle(channelId) : marked.title,
     modes: ["human-reader", "human-avatar"],
@@ -656,7 +680,7 @@ async function personGuildHeard(
 
   const identity = line.account === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, line.account);
 
-  return await handPersonLine(archive, service, request, message, chatId, { kind: "group", identity, privateTo: null });
+  return await handPersonLine(archive, service, request, message, chatId, { identity, privateTo: null });
 }
 
 // A line read through a person's own account kept and handed over in its room, naming the account. A line the
@@ -877,7 +901,6 @@ export const discordProvider: DiscordProvider = {
         id: chatId,
         owns: true,
         identity: null,
-        kind: "group",
         privateTo: person.senderId,
         title: person.title === "" ? await roomTitle(parts?.channel ?? channel) : person.title,
         modes: ["human-reader", "human-avatar"],
@@ -894,8 +917,7 @@ export const discordProvider: DiscordProvider = {
       id: chatId,
       owns: true,
       identity: await identityIn(archive, discord),
-      kind: isOwnerRoom(chatId, await discordProvider.ownerRoom()) ? "owner" : "group",
-      privateTo: await archive.chats().privateRoomPerson(discordKey, chatId),
+      privateTo: await privateToOf(archive, discord, chatId),
       title: await roomTitle(channel),
       modes: await voicesIn(archive, discord, chatId),
     };
@@ -1031,7 +1053,7 @@ export const discordProvider: DiscordProvider = {
 
     const identity = line.account === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, line.account);
 
-    return await handPersonLine(archive, service, request, message, chatId, { kind: "group", identity, privateTo });
+    return await handPersonLine(archive, service, request, message, chatId, { identity, privateTo });
   },
 
   // A line that went out through a person's own account: its mark learnt, the account written down as one the
@@ -1065,17 +1087,28 @@ export const discordProvider: DiscordProvider = {
     return { messageId };
   },
 
-  // The owner's one-to-one with the agent, where the settings name the channel. A DM channel says it is a
-  // DM and not whose, so the road is told rather than taking the first one it is spoken to in.
-  ownerRoom: async () => {
+  // A person's one-to-one with the bot account: the channel the settings name as the owner's for the owner, else
+  // a DM the store has written down as theirs, the first numbered where there are several. Null where none is
+  // held: the bot account opens no conversation as itself, so none is opened to answer (docs/api.md, 「Private
+  // rooms」).
+  privateRoom: async (person) => {
     const machine = chatMachine();
-    const channel = discordConfig()?.ownerChannelId ?? null;
+    const discord = discordConfig();
 
-    if (machine === null || channel === null) {
+    if (machine === null || discord === null) {
       return null;
     }
 
-    return (await machine.archive.providerNumbers().providerRooms(discordKey)).find((one) => one.roomId === channel)?.chatId ?? null;
+    const { archive } = machine;
+    const owners = await ownerRoom();
+
+    if (owners !== null && person === await ownerNumber(archive, discord)) {
+      return owners;
+    }
+
+    const rooms = await archive.chats().privateRoomsOf(discordKey, person);
+
+    return rooms.length === 0 ? null : Math.max(...rooms);
   },
 
   async send(request) {
