@@ -49,7 +49,7 @@ impl std::fmt::Debug for PersonCall {
 #[serde(rename_all = "camelCase")]
 pub struct SignIn {
   #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub email: Option<String>,
+  pub login: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub password: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -62,7 +62,7 @@ impl std::fmt::Debug for SignIn {
   fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     formatter
       .debug_struct("SignIn")
-      .field("email", &self.email.is_some())
+      .field("login", &self.login.is_some())
       .field("password", &self.password.is_some())
       .field("code", &self.code.is_some())
       .field("token", &self.token.is_some())

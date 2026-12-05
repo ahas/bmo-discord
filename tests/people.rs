@@ -583,7 +583,7 @@ async fn a_secret_that_cannot_be_read_or_names_no_login_is_refused_without_a_cal
       .people
       .sign_in_missing
       .replace("{account}", &PERSON.to_string())
-      .replace("{field}", &POLICY.people.email_field)
+      .replace("{field}", &POLICY.people.login_field)
   );
 }
 

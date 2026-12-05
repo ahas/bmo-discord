@@ -169,9 +169,9 @@ impl Session {
 
   /// What a sign-in is known by: the digest of its login and password, never the values.
   fn login_digest(&self) -> String {
-    let email = self.sign_in.email.as_deref().unwrap_or_default();
+    let login = self.sign_in.login.as_deref().unwrap_or_default();
     let password = self.sign_in.password.as_deref().unwrap_or_default();
-    sha256(format!("login\0{email}\0{password}").as_bytes())
+    sha256(format!("login\0{login}\0{password}").as_bytes())
   }
 
   /// What a sign-in with its code is known by.
@@ -299,7 +299,7 @@ impl SignInCalls {
   /// held where asking again could not answer otherwise.
   async fn signed_in(&self, session: &Session) -> Result<String, PersonAnswer> {
     let login = json!({
-      "login": session.sign_in.email.clone().unwrap_or_default(),
+      "login": session.sign_in.login.clone().unwrap_or_default(),
       "password": session.sign_in.password.clone().unwrap_or_default(),
       "undelete": false,
     });

@@ -42,7 +42,7 @@ pub struct PeoplePolicy {
   /// The secret in the person's own secret space their sign-in stands in, and its fields: the login account, its
   /// password, the code Discord asks for, and a token a person sets in their place.
   pub secret: String,
-  pub email_field: String,
+  pub login_field: String,
   pub password_field: String,
   pub code_field: String,
   pub token_field: String,

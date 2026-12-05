@@ -45,7 +45,7 @@ fn signed(act: PersonAct, port: u16, sign_in: SignIn) -> PersonCall {
 /// A login and password, with the code given.
 fn login(code: Option<&str>) -> SignIn {
   SignIn {
-    email: Some("tester@example.com".to_owned()),
+    login: Some("tester@example.com".to_owned()),
     password: Some("a-password-for-tests".to_owned()),
     code: code.map(str::to_owned),
     token: None,

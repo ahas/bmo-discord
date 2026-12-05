@@ -82,7 +82,7 @@ flowchart LR
 ## The credential
 
 - **The sign-in is the person's Discord login.** The provider declares `signIn` (bmo-chat's `docs/contract.md`):
-  the secret `discord-sign-in` in the person's own secret space, with the fields `email` (the e-mail address or
+  the secret `discord-sign-in` in the person's own secret space, with the fields `login` (the e-mail address or
   telephone number the account signs in with), `password`, and `code`, the code Discord asks for where the
   account has two-factor sign-in. The console's messenger account screen asks them beside the node. The service
   reads the secret for each call from `users/<account>/discord-sign-in` under `BMO_DISCORD_PEOPLE_SECRETS` and

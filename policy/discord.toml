@@ -60,7 +60,7 @@ writing = "This room reads markdown itself: bold, italic, strikethrough, spoiler
 # e-mail address or telephone number the account signs in with), its password, the code Discord asks for where
 # the account has two-factor sign-in or signs in from a new place, and a token a person sets in their place.
 secret = "discord-sign-in"
-email_field = "email"
+login_field = "login"
 password_field = "password"
 code_field = "code"
 token_field = "token"

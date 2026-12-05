@@ -345,7 +345,7 @@ impl PersonRoad {
     })?;
     let field = |name: &str| env_file_value(&text, name).filter(|value| !value.is_empty());
     let sign_in = SignIn {
-      email: field(&POLICY.people.email_field),
+      login: field(&POLICY.people.login_field),
       password: field(&POLICY.people.password_field),
       code: field(&POLICY.people.code_field),
       token: field(&POLICY.people.token_field),
@@ -355,8 +355,8 @@ impl PersonRoad {
       return Ok(sign_in);
     }
 
-    let missing = if sign_in.email.is_none() {
-      Some(&POLICY.people.email_field)
+    let missing = if sign_in.login.is_none() {
+      Some(&POLICY.people.login_field)
     } else if sign_in.password.is_none() {
       Some(&POLICY.people.password_field)
     } else {

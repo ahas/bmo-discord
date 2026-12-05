@@ -462,7 +462,7 @@ impl ChatProvider for DiscordProvider {
     Some(ChatSignIn {
       secret: POLICY.people.secret.clone(),
       fields: vec![
-        POLICY.people.email_field.clone(),
+        POLICY.people.login_field.clone(),
         POLICY.people.password_field.clone(),
         POLICY.people.code_field.clone(),
       ],
