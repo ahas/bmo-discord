@@ -89,13 +89,16 @@ impl PersonCall {
 #[serde(tag = "act", rename_all = "camelCase")]
 pub enum PersonAct {
   /// Words into the channel, behind the agent's prefix where the voice is the avatar's, aimed at the message
-  /// where the send names one.
+  /// where the send names one, with the files the service laid in the account's outbox attached to the one
+  /// message.
   #[serde(rename_all = "camelCase")]
   Write {
     channel: String,
     text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reply_to: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    files: Vec<Attached>,
   },
   /// The people the account can write to: its friends and the ones its own channels are with.
   Contacts,
@@ -117,6 +120,17 @@ pub enum PersonAct {
   Rooms,
   /// The resident told to stand down, the account no longer being read on this node.
   Stop,
+}
+
+/// One file a write attaches: the name Discord shows it under, the name the service laid it under in the
+/// account's outbox (one it made, never the sender's), its kind as a refusal names it, and its size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Attached {
+  pub name: String,
+  pub laid: String,
+  pub kind: String,
+  pub size: u64,
 }
 
 impl PersonAct {

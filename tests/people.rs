@@ -10,12 +10,13 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use bmo_chat::{
-  ChatAccountWay, ChatCapability, ChatContact, ChatContactKind, ChatFailure, ChatMessengerAccount,
-  ChatProvider, ChatRefusal, ChatSend, ChatSendRequest, ChatSendResult, ChatSent, ChatStart,
-  ChatStartRequest, ChatStartResult, ChatVoice,
+  AlbumItem, ChatAccountWay, ChatCapability, ChatContact, ChatContactKind, ChatFailure,
+  ChatMessengerAccount, ChatProvider, ChatRefusal, ChatSend, ChatSendRequest, ChatSendResult, ChatSent,
+  ChatStart, ChatStartRequest, ChatStartResult, ChatVoice, FileBody, FileItem, MissedPicture,
+  MissedPictureReason,
 };
 use bmo_discord::person_call::{
-  CALL_VARIABLE, ContactRow, Done, PersonAct, PersonAnswer, PersonCall, RoomRow,
+  Attached, CALL_VARIABLE, ContactRow, Done, PersonAct, PersonAnswer, PersonCall, RoomRow,
 };
 use bmo_discord::person_road::{printed, sha256};
 use bmo_discord::policy::{POLICY, WORDS};
@@ -37,6 +38,8 @@ struct Asked {
   shells: usize,
   runs: Vec<(String, BTreeMap<String, String>)>,
   uploads: Vec<String>,
+  /// The bytes each upload carried, in the same order.
+  laid: Vec<Vec<u8>>,
   downloads: usize,
 }
 
@@ -46,6 +49,7 @@ impl Asked {
       shells: self.shells,
       runs: self.runs.clone(),
       uploads: self.uploads.clone(),
+      laid: self.laid.clone(),
       downloads: self.downloads,
     }
   }
@@ -153,13 +157,12 @@ impl Node {
       .route(
         "/nodes/{node}/file",
         post(
-          |State(node): State<Arc<Self>>, Query(query): Query<BTreeMap<String, String>>| async move {
-            node
-              .asked
-              .lock()
-              .expect("the record is readable")
-              .uploads
-              .push(query.get("path").cloned().unwrap_or_default());
+          |State(node): State<Arc<Self>>,
+           Query(query): Query<BTreeMap<String, String>>,
+           body: axum::body::Bytes| async move {
+            let mut asked = node.asked.lock().expect("the record is readable");
+            asked.uploads.push(query.get("path").cloned().unwrap_or_default());
+            asked.laid.push(body.to_vec());
             (StatusCode::OK, Json(json!({})))
           },
         ),
@@ -406,6 +409,7 @@ async fn words_go_to_the_node_the_account_names_with_the_token_read_for_them() {
       channel: CHANNEL.to_owned(),
       text: "I am here myself".to_owned(),
       reply_to: None,
+      files: vec![],
     }
   );
   assert_eq!(
@@ -515,6 +519,7 @@ async fn a_reply_points_at_the_message_the_store_holds() {
       channel: CHANNEL.to_owned(),
       text: "answering that".to_owned(),
       reply_to: Some("5566".to_owned()),
+      files: vec![],
     }
   );
   assert_eq!(
@@ -663,18 +668,247 @@ async fn a_secret_that_cannot_be_read_or_names_no_login_is_refused_without_a_cal
 
 #[tokio::test]
 async fn a_kind_the_road_does_not_carry_is_refused() {
-  let holding = Road::new("photo", Some("a-token-for-tests"), b"program");
+  let holding = Road::new("sticker", Some("a-token-for-tests"), b"program");
   let (provider, node, _seam) = road(vec![], &holding).await;
-  let mut request = spoken("a picture of it");
-  request.send = ChatSend::Photo {
-    image_url: "https://example.invalid/a.png".to_owned(),
-    caption: None,
+  let mut request = spoken("a reaction");
+  request.send = ChatSend::Reaction {
+    message_id: 1,
+    emoji: "👍".to_owned(),
   };
 
   let answer = provider.send(request).await;
 
   assert_eq!(refused(answer), POLICY.people.person_verb);
   assert!(node.asked().runs.is_empty());
+}
+
+/// A written message answering every write.
+fn written() -> PersonAnswer {
+  PersonAnswer::Done {
+    done: Done::Written {
+      message: Some("99887766".to_owned()),
+      author: Some("2233".to_owned()),
+    },
+  }
+}
+
+/// A web server holding pictures: `/cat.png` and `/plain` (named by its content type alone); every other path
+/// is not found.
+async fn pictures() -> u16 {
+  gateway(
+    Router::new()
+      .route("/cat.png", get(|| async { ([("content-type", "image/png")], b"png bytes".to_vec()) }))
+      .route("/plain", get(|| async { ([("content-type", "image/jpeg")], b"jpeg bytes".to_vec()) })),
+  )
+  .await
+}
+
+/// The program's write as the run was handed it, with the files it attaches.
+fn write_of(node: &Node) -> (String, Vec<Attached>) {
+  let (_, env) = node.asked().program_run().expect("the program was run once");
+  match carried(&env).act {
+    PersonAct::Write { text, files, .. } => (text, files),
+    other => panic!("a write, not {other:?}"),
+  }
+}
+
+/// The files laid in the account's outbox before the run, by path and bytes.
+fn laid_in_outbox(node: &Node) -> Vec<(String, Vec<u8>)> {
+  let asked = node.asked();
+  let outbox = format!("{}/{PERSON}/{}/", node.folder, POLICY.people.outbox_folder);
+  asked
+    .uploads
+    .iter()
+    .zip(asked.laid.iter())
+    .filter(|(path, _)| path.starts_with(&outbox))
+    .map(|(path, bytes)| (path.trim_start_matches(&outbox).to_owned(), bytes.clone()))
+    .collect()
+}
+
+#[tokio::test]
+async fn a_picture_with_its_words_is_fetched_and_attached_to_one_message() {
+  let holding = Road::new("picture", Some("a-token-for-tests"), b"program");
+  let (provider, node, seam) = road(vec![written()], &holding).await;
+  let port = pictures().await;
+  let mut request = spoken("unused");
+  request.send = ChatSend::Photo {
+    image_url: format!("http://127.0.0.1:{port}/cat.png"),
+    caption: Some("look at this".to_owned()),
+  };
+
+  let sent = provider.send(request).await.expect("the send went");
+
+  assert_eq!(
+    sent,
+    ChatSendResult::Sent(ChatSent {
+      message_id: Some(NUMBERED),
+      missed: vec![]
+    })
+  );
+  let (text, files) = write_of(&node);
+  assert_eq!(text, "look at this", "the words go in the same message as the picture");
+  assert_eq!(files.len(), 1);
+  assert_eq!(files[0].name, "cat.png");
+  assert_eq!(files[0].kind, "picture");
+  assert_eq!(files[0].size, 9);
+  assert_eq!(
+    laid_in_outbox(&node),
+    vec![(files[0].laid.clone(), b"png bytes".to_vec())],
+    "the picture is laid in the account's outbox under the name the act gives it"
+  );
+  assert!(!files[0].laid.contains("cat"), "the laid name is the service's own, not the sender's");
+  assert!(
+    node
+      .asked()
+      .runs
+      .iter()
+      .any(|(command, _)| command.contains(&format!("{PERSON}'/'{}", POLICY.people.outbox_folder))),
+    "the outbox is made before anything is laid in it"
+  );
+  assert_eq!(seam.body("sends").expect("the line was told")["message"], "99887766");
+}
+
+#[tokio::test]
+async fn several_pictures_go_in_one_message_and_one_that_did_not_come_is_missed() {
+  let holding = Road::new("album", Some("a-token-for-tests"), b"program");
+  let (provider, node, _seam) = road(vec![written()], &holding).await;
+  let port = pictures().await;
+  let gone = format!("http://127.0.0.1:{port}/gone.png");
+  let mut request = spoken("unused");
+  request.send = ChatSend::Album {
+    items: vec![
+      AlbumItem::Address {
+        address: format!("http://127.0.0.1:{port}/plain"),
+      },
+      AlbumItem::Address {
+        address: gone.clone(),
+      },
+      AlbumItem::File(FileItem {
+        name: "drawn".to_owned(),
+        mime: "image/webp".to_owned(),
+        bytes: FileBody::Inline(b"webp bytes".to_vec()),
+      }),
+    ],
+    caption: None,
+  };
+
+  let sent = provider.send(request).await.expect("the send went");
+
+  assert_eq!(
+    sent,
+    ChatSendResult::Sent(ChatSent {
+      message_id: Some(NUMBERED),
+      missed: vec![MissedPicture {
+        address: gone,
+        reason: MissedPictureReason::Unfetched,
+      }]
+    })
+  );
+  let (text, files) = write_of(&node);
+  assert_eq!(text, "", "a person's own pictures with no words carry none");
+  let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+  assert_eq!(
+    names,
+    ["plain.jpeg", "drawn.webp"],
+    "a name is given the extension its content type names"
+  );
+  assert_eq!(laid_in_outbox(&node).len(), 2);
+}
+
+#[tokio::test]
+async fn an_album_none_of_whose_pictures_came_is_refused_without_a_run() {
+  let holding = Road::new("album-gone", Some("a-token-for-tests"), b"program");
+  let (provider, node, _seam) = road(vec![], &holding).await;
+  let mut request = spoken("unused");
+  request.send = ChatSend::Album {
+    items: vec![AlbumItem::Address {
+      address: "not an address".to_owned(),
+    }],
+    caption: None,
+  };
+
+  let sent = provider.send(request).await.expect("the answer came");
+
+  assert_eq!(
+    sent,
+    ChatSendResult::Refused(ChatRefusal::NoPictureSent {
+      label: WORDS.label.clone(),
+      missed: vec![MissedPicture {
+        address: "not an address".to_owned(),
+        reason: MissedPictureReason::NotAnAddress,
+      }],
+    })
+  );
+  assert!(node.asked().runs.is_empty());
+}
+
+#[tokio::test]
+async fn a_file_in_the_agent_s_voice_carries_the_mark_alone() {
+  let holding = Road::new("document", Some("a-token-for-tests"), b"program");
+  let (provider, node, seam) = road(vec![written()], &holding).await;
+  let mut request = spoken("unused");
+  request.mode = Some(ChatVoice::HumanAvatar);
+  request.prefix = Some("bmo> ".to_owned());
+  request.send = ChatSend::Document {
+    bytes: FileBody::Inline(b"a clip".to_vec()),
+    file_name: "clip.mp4".to_owned(),
+  };
+
+  provider.send(request).await.expect("the send went");
+
+  let (text, files) = write_of(&node);
+  assert_eq!(text, "bmo>", "the echo of a file with no words is still known by the agent's mark");
+  assert_eq!(files.len(), 1);
+  assert_eq!((files[0].name.as_str(), files[0].kind.as_str()), ("clip.mp4", "file"));
+  assert_eq!(laid_in_outbox(&node), vec![(files[0].laid.clone(), b"a clip".to_vec())]);
+  assert_eq!(seam.body("sends").expect("the line was told")["prefix"], "bmo> ");
+}
+
+#[tokio::test]
+async fn a_file_past_the_limit_is_refused_by_its_name_and_size_before_the_node() {
+  let holding = Road::new("too-large", Some("a-token-for-tests"), b"program");
+  let (provider, node, _seam) = road(vec![], &holding).await;
+  let path = std::env::temp_dir().join(format!("bmo-discord-person-large-{}", std::process::id()));
+  let limit = POLICY.dialect.file_bytes;
+  // A sparse file: its size is past the limit while nothing of it is written.
+  std::fs::File::create(&path)
+    .and_then(|created| created.set_len(limit + 1))
+    .expect("the temporary directory takes a file");
+  let mut request = spoken("unused");
+  request.send = ChatSend::Document {
+    bytes: FileBody::stored(&path),
+    file_name: "film.mkv".to_owned(),
+  };
+
+  let answer = provider.send(request).await;
+  let _ = std::fs::remove_file(&path);
+
+  assert_eq!(
+    refused(answer),
+    format!("The file film.mkv is {} bytes, and Discord takes at most {limit}.", limit + 1)
+  );
+  assert!(node.asked().runs.is_empty(), "nothing is laid or run for a file Discord would refuse");
+}
+
+#[tokio::test]
+async fn an_album_in_the_deployment_s_own_account_is_refused_without_the_gateway() {
+  let holding = Road::new("bot-album", Some("a-token-for-tests"), b"program");
+  let (provider, node, seam) = road(vec![], &holding).await;
+  let album = ChatSendRequest::new(
+    ROOM,
+    ChatSend::Album {
+      items: vec![AlbumItem::Address {
+        address: "https://example.invalid/a.png".to_owned(),
+      }],
+      caption: None,
+    },
+  );
+
+  let answer = provider.send(album).await;
+
+  assert_eq!(refused(answer), POLICY.people.bot_album);
+  assert!(node.asked().runs.is_empty());
+  assert!(seam.asked().is_empty());
 }
 
 #[tokio::test]

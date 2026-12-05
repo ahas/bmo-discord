@@ -24,11 +24,11 @@ here exactly as they state them.
 The provider declares `text`, `replyTo`, `photo`, `document`, `sticker`, `reaction`, `pin`, `typing`, `edit` and
 `memberList`;
 `peopleTyping` while the bot account's socket runs, and `presence` while it runs with the presence intent
-granted (`docs/discord.md`, 「Typing and presence」); and `contactList`, `roomList` and `startChat` while the
-person road stands, since a person's own account is the only one this provider lists contacts or rooms for or
-starts a conversation in (`docs/people.md`, 「Which calls take it」).
-It declares no `fetchMedia`, no `avatars`, no `history` and no album, audio, voice or delete
-send, so the base refuses those before this provider is asked.
+granted (`docs/discord.md`, 「Typing and presence」); and `contactList`, `roomList`, `startChat` and `album`
+while the person road stands, since a person's own account is the only one this provider lists contacts or
+rooms for, starts a conversation in or sends several pictures in one message through (`docs/people.md`, 「Which
+calls take it」). It declares no `fetchMedia`, no `avatars`, no `history` and no audio, voice or delete send,
+and no album without the road, so the base refuses those before this provider is asked.
 
 Its `bot-account` mode is active where the bot token is set and the gateway does not answer that Discord has
 not accepted it, and its `human-reader` and `human-avatar` modes — the owner's account sending, and every
@@ -129,7 +129,7 @@ what it holds: the bot account opens no conversation as itself, so a person it h
 
 | Route | Body | Answers |
 |---|---|---|
-| `POST /sends` | a send as bmo-chat's `docs/contract.md` states it: `roomId`, `kind`, the kind's `fields`, and optional `mode`, `speaker`, `tag`, `prefix` and `replyToMessageId` | 201 with `messageId` (null where Discord gives none back) and `missed` (empty, since no album goes) |
+| `POST /sends` | a send as bmo-chat's `docs/contract.md` states it: `roomId`, `kind`, the kind's `fields`, and optional `mode`, `speaker`, `tag`, `prefix` and `replyToMessageId` | 201 with `messageId` (null where Discord gives none back) and `missed`, the pictures of an album sent through a person's account that did not come, empty for every other send |
 | | | A send that does not go is answered with the refusal's code and status |
 
 A `typing` send that names an `accountId` is refused `platform`: a person's typing goes only in their own
@@ -141,9 +141,10 @@ acts in that person's own account on the node it names (`docs/people.md`, 「Whi
 does not stand the provider attaches none, and bmo-chat refuses such a call before the provider is asked; a call
 that carries no messenger account is the deployment's own account's, as every call is.
 
-A send that carries a person's messenger account is `text` alone, in `human-reader` or `human-avatar`; every
-other kind is refused `platform` with the road's `person_verb`. Its `replyToMessageId` is aimed the way the
-owner's account's is, and a target the store holds no number for is refused. What went out is answered with the
+A send that carries a person's messenger account is `text`, `photo`, `album` or `document`, in `human-reader`
+or `human-avatar`, its files attached to one message; every other kind is refused `platform` with the road's
+`person_verb`. Its `replyToMessageId` is aimed the way the owner's account's is, and a target the store holds
+no number for is refused. What went out is answered with the
 number this provider gives the message, and the account it went out in is written down at the gateway, so the
 line read back down the bot account's socket is known (`docs/people.md`, 「What comes back down the socket」). A
 send into a room that is another person's own one-to-one is refused `platform`; so is a send into such a room

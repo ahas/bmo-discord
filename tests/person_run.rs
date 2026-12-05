@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
-use bmo_discord::person_call::{ContactRow, Done, PersonAct, PersonAnswer, PersonCall, SignIn};
+use bmo_discord::person_call::{Attached, ContactRow, Done, PersonAct, PersonAnswer, PersonCall, SignIn};
 use bmo_discord::person_run::{run, written};
 use bmo_discord::policy::{POLICY, fill};
 use serde_json::{Value, json};
@@ -85,6 +85,8 @@ struct Seen {
   path: String,
   headers: Vec<(String, String)>,
   body: Value,
+  /// The bytes of a body that is not JSON, as a file's upload carries them.
+  raw: Vec<u8>,
 }
 
 impl Seen {
@@ -140,6 +142,29 @@ impl Discord {
     held
   }
 
+  /// One more answer, held before every scripted one.
+  fn answering(&self, method: &str, path: &str, body: Value, status: u16) {
+    self
+      .script
+      .lock()
+      .expect("the script is writable")
+      .insert(0, (method.to_owned(), path.to_owned(), body, status));
+  }
+
+  /// Upload addresses at this stand-in itself for the files a message announces, as Discord answers them.
+  fn uploading(&self, port: u16, count: usize) {
+    let slots: Vec<Value> = (0..count)
+      .map(|index| {
+        json!({
+          "id": index,
+          "upload_url": format!("http://127.0.0.1:{port}/upload/{index}"),
+          "upload_filename": format!("uploads/{index}/file"),
+        })
+      })
+      .collect();
+    self.answering("POST", "/attachments", json!({ "attachments": slots }), 200);
+  }
+
   fn answered(&self, method: &str, path: &str) -> Option<(Value, u16)> {
     self
       .script
@@ -165,13 +190,17 @@ impl Discord {
             })
             .map(|(name, value)| (name.as_str().to_owned(), value.to_str().unwrap_or_default().to_owned()))
             .collect();
+          let json = headers
+            .iter()
+            .any(|(name, value)| name == "content-type" && value.starts_with("application/json"));
           let bytes = axum::body::to_bytes(request.into_body(), 1_000_000)
             .await
-            .expect("a test body is small");
-          let body: Value = if bytes.is_empty() {
-            Value::Null
+            .expect("a test body is small")
+            .to_vec();
+          let (body, raw) = if json {
+            (serde_json::from_slice(&bytes).expect("a test body is JSON"), Vec::new())
           } else {
-            serde_json::from_slice(&bytes).expect("a test body is JSON")
+            (Value::Null, bytes)
           };
 
           discord.asked.lock().expect("the record is readable").seen.push(Seen {
@@ -179,6 +208,7 @@ impl Discord {
             path: path.clone(),
             headers,
             body,
+            raw,
           });
 
           let (answer, status) = discord.answered(&method, &path).unwrap_or((json!({}), 200));
@@ -216,6 +246,7 @@ async fn words_go_out_on_the_bare_token_as_the_named_client() {
       channel: CHANNEL.to_owned(),
       text: "bmo> I am here myself".to_owned(),
       reply_to: None,
+      files: vec![],
     },
     port,
   ))
@@ -252,6 +283,7 @@ async fn a_reply_points_at_its_message_without_failing_whole() {
       channel: CHANNEL.to_owned(),
       text: "answering that".to_owned(),
       reply_to: Some("5566".to_owned()),
+      files: vec![],
     },
     port,
   ))
@@ -262,6 +294,160 @@ async fn a_reply_points_at_its_message_without_failing_whole() {
   assert_eq!(
     seen.body["message_reference"],
     json!({ "message_id": "5566", "fail_if_not_exists": false })
+  );
+}
+
+/// A file the service laid in the outbox of the account's folder, as the act names it.
+fn laid(folder: &Path, name: &str, laid: &str, kind: &str, bytes: &[u8]) -> Attached {
+  let outbox = folder.join(&POLICY.people.outbox_folder);
+  std::fs::create_dir_all(&outbox).expect("the folder takes an outbox");
+  std::fs::write(outbox.join(laid), bytes).expect("the outbox takes a file");
+  Attached {
+    name: name.to_owned(),
+    laid: laid.to_owned(),
+    kind: kind.to_owned(),
+    size: bytes.len() as u64,
+  }
+}
+
+#[tokio::test]
+async fn files_go_out_attached_to_the_one_message_and_leave_the_outbox() {
+  let discord = standing(json!([]), json!([]));
+  let port = gateway(discord.clone().router()).await;
+  discord.uploading(port, 2);
+  let folder = Folder::new("attached");
+  let files = vec![
+    laid(&folder.0, "cat.png", "0-aa", "picture", b"png bytes"),
+    laid(&folder.0, "notes.pdf", "1-bb", "file", b"pdf bytes"),
+  ];
+  std::fs::write(folder.0.join(&POLICY.people.outbox_folder).join("left-over"), b"old")
+    .expect("the outbox takes a file");
+
+  let answer = run(
+    &call(
+      PersonAct::Write {
+        channel: CHANNEL.to_owned(),
+        text: "both of them".to_owned(),
+        reply_to: Some("5566".to_owned()),
+        files,
+      },
+      port,
+    ),
+    &folder.0,
+  )
+  .await;
+
+  assert!(matches!(answer, PersonAnswer::Done { .. }), "{answer:?}");
+  let asked = discord.asked();
+  let announced = asked.one("POST", "/attachments").expect("the files were announced");
+  assert_eq!(announced.path, format!("/channels/{CHANNEL}/attachments"));
+  assert_eq!(announced.header("authorization"), Some(TOKEN));
+  assert_eq!(
+    announced.body,
+    json!({ "files": [
+      { "id": "0", "filename": "cat.png", "file_size": 9 },
+      { "id": "1", "filename": "notes.pdf", "file_size": 9 },
+    ] })
+  );
+  let first = asked.one("PUT", "/upload/0").expect("the picture was uploaded");
+  let second = asked.one("PUT", "/upload/1").expect("the document was uploaded");
+  assert_eq!(first.raw, b"png bytes");
+  assert_eq!(second.raw, b"pdf bytes");
+  assert_eq!(first.header("authorization"), None, "the signed upload address takes no token");
+  let seen = asked.one("POST", "/messages").expect("the write was asked");
+  assert_eq!(seen.path, format!("/channels/{CHANNEL}/messages"));
+  assert_eq!(seen.header("authorization"), Some(TOKEN));
+  assert_eq!(
+    seen.body,
+    json!({
+      "content": "both of them",
+      "message_reference": { "message_id": "5566", "fail_if_not_exists": false },
+      "attachments": [
+        { "id": "0", "filename": "cat.png", "uploaded_filename": "uploads/0/file" },
+        { "id": "1", "filename": "notes.pdf", "uploaded_filename": "uploads/1/file" },
+      ],
+    })
+  );
+  let left = std::fs::read_dir(folder.0.join(&POLICY.people.outbox_folder))
+    .expect("the outbox stands")
+    .count();
+  assert_eq!(left, 0, "the write's files and any left before are gone from the outbox");
+}
+
+#[tokio::test]
+async fn files_with_no_words_carry_no_content() {
+  let discord = standing(json!([]), json!([]));
+  let port = gateway(discord.clone().router()).await;
+  discord.uploading(port, 1);
+  let folder = Folder::new("wordless");
+  let files = vec![laid(&folder.0, "cat.png", "0-aa", "picture", b"png bytes")];
+
+  run(
+    &call(
+      PersonAct::Write {
+        channel: CHANNEL.to_owned(),
+        text: String::new(),
+        reply_to: None,
+        files,
+      },
+      port,
+    ),
+    &folder.0,
+  )
+  .await;
+
+  let seen = discord.asked().one("POST", "/messages").expect("the write was asked");
+  assert_eq!(
+    seen.body,
+    json!({ "attachments": [{ "id": "0", "filename": "cat.png", "uploaded_filename": "uploads/0/file" }] })
+  );
+}
+
+#[tokio::test]
+async fn a_message_discord_finds_too_large_is_refused_naming_its_files() {
+  let discord = Discord::new(vec![(
+    "POST",
+    "/attachments",
+    json!({ "message": "File uploaded exceeds the maximum size", "code": 50045 }),
+    400,
+  )]);
+  let port = gateway(discord.clone().router()).await;
+  let folder = Folder::new("too-large");
+  let files = vec![laid(&folder.0, "clip.mp4", "0-aa", "file", b"0123456789")];
+
+  let answer = run(
+    &call(
+      PersonAct::Write {
+        channel: CHANNEL.to_owned(),
+        text: String::new(),
+        reply_to: None,
+        files,
+      },
+      port,
+    ),
+    &folder.0,
+  )
+  .await;
+
+  assert_eq!(
+    answer,
+    PersonAnswer::Refused {
+      reason: fill(
+        &POLICY.people.files_too_large,
+        &[("files", "file clip.mp4, 10 bytes"), ("said", "File uploaded exceeds the maximum size")]
+      ),
+    }
+  );
+  assert!(
+    discord.asked().one("POST", "/messages").is_none(),
+    "no message goes out without its files"
+  );
+  assert_eq!(
+    std::fs::read_dir(folder.0.join(&POLICY.people.outbox_folder))
+      .expect("the outbox stands")
+      .count(),
+    0,
+    "a refused write's files are let go too"
   );
 }
 
@@ -413,6 +599,7 @@ async fn a_token_discord_will_not_take_is_refused_with_its_own_words() {
       channel: CHANNEL.to_owned(),
       text: "words".to_owned(),
       reply_to: None,
+      files: vec![],
     },
     port,
   ))
@@ -441,6 +628,7 @@ async fn a_rate_limit_is_a_failure_naming_the_seconds_it_asked_for() {
       channel: CHANNEL.to_owned(),
       text: "words".to_owned(),
       reply_to: None,
+      files: vec![],
     },
     port,
   ))
@@ -468,6 +656,7 @@ async fn a_discord_that_cannot_be_reached_fails_saying_so() {
       channel: CHANNEL.to_owned(),
       text: "words".to_owned(),
       reply_to: None,
+      files: vec![],
     },
     port,
   ))
@@ -528,6 +717,7 @@ fn hello() -> PersonAct {
     channel: CHANNEL.to_owned(),
     text: "hello".to_owned(),
     reply_to: None,
+    files: vec![],
   }
 }
 

@@ -22,6 +22,12 @@ use crate::pace::Pace;
 use crate::person_call::{CALL_VARIABLE, FOLDER_VARIABLE, PersonAct, PersonAnswer, PersonCall, SignIn};
 use crate::policy::{POLICY, fill};
 
+/// A file a write lays in the account's outbox before its run: the name the service made for it, and its bytes.
+pub struct Laying {
+  pub laid: String,
+  pub bytes: Vec<u8>,
+}
+
 /// What a run on a node came to: how it ended, and what it printed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -170,9 +176,10 @@ pub trait NodeSystem: Send + Sync {
   fn shell(&self) -> &'static str;
   /// The program's file name on this system.
   fn program(&self) -> &str;
-  /// A command that makes the program's folder where it is missing and prints one line: the folder's whole
-  /// path, a `|`, and the SHA-256 of the program standing there, empty where none does.
-  fn place(&self) -> String;
+  /// A command that makes the program's folder, and the account's folder with its outbox inside it, where they
+  /// are missing, and prints one line: the program folder's whole path, a `|`, and the SHA-256 of the program
+  /// standing there, empty where none does.
+  fn place(&self, account: &str) -> String;
   /// A path inside a folder of this system.
   fn join(&self, folder: &str, name: &str) -> String;
   /// The command that readies the program just laid at `path`, where the system needs one.
@@ -203,13 +210,16 @@ impl NodeSystem for Windows {
     &POLICY.people.program_windows
   }
 
-  fn place(&self) -> String {
+  fn place(&self, account: &str) -> String {
     format!(
       "$d = Join-Path $env:LOCALAPPDATA {folder}; New-Item -ItemType Directory -Force -Path $d | Out-Null; \
+       New-Item -ItemType Directory -Force -Path (Join-Path (Join-Path $d {account}) {outbox}) | Out-Null; \
        $f = Join-Path $d {program}; $h = ''; \
        if (Test-Path -LiteralPath $f) {{ $h = (Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash.ToLower() }}; \
        Write-Output ($d + '|' + $h)",
       folder = powershell_quoted(&POLICY.people.folder),
+      account = powershell_quoted(account),
+      outbox = powershell_quoted(&POLICY.people.outbox_folder),
       program = powershell_quoted(self.program()),
     )
   }
@@ -239,11 +249,14 @@ impl NodeSystem for Linux {
     &POLICY.people.program_linux
   }
 
-  fn place(&self) -> String {
+  fn place(&self, account: &str) -> String {
     format!(
-      "d=\"$HOME/.local/share/\"{folder}; mkdir -p \"$d\" && f=\"$d/\"{program}; h=''; \
+      "d=\"$HOME/.local/share/\"{folder}; mkdir -p \"$d\" && (umask 077; mkdir -p \"$d/\"{account}/{outbox}) && \
+       f=\"$d/\"{program}; h=''; \
        if [ -f \"$f\" ]; then h=$(sha256sum \"$f\" | cut -d' ' -f1); fi; printf '%s|%s\\n' \"$d\" \"$h\"",
       folder = posix_quoted(&POLICY.people.folder),
+      account = posix_quoted(account),
+      outbox = posix_quoted(&POLICY.people.outbox_folder),
       program = posix_quoted(self.program()),
     )
   }
@@ -409,19 +422,25 @@ impl PersonRoad {
     };
     let call = self.call_of(PersonAct::Pump { taken, read }, sign_in);
 
-    self.answered_on(&node, account, &call).await
+    self.answered_on(&node, account, &call, &[]).await
   }
 
   /// The account's resident on `node` told to stand down; no sign-in is read for it.
   pub async fn stop(&self, account: i64, node: &str) -> PersonAnswer {
     let call = self.call_of(PersonAct::Stop, SignIn::default());
 
-    self.answered_on(node, account, &call).await
+    self.answered_on(node, account, &call, &[]).await
   }
 
   /// A run's answer, or the failure of a node that could not run it.
-  async fn answered_on(&self, node: &str, account: i64, call: &PersonCall) -> PersonAnswer {
-    match self.run_on(node, account, call).await {
+  async fn answered_on(
+    &self,
+    node: &str,
+    account: i64,
+    call: &PersonCall,
+    files: &[Laying],
+  ) -> PersonAnswer {
+    match self.run_on(node, account, call, files).await {
       Ok(answer) => answer,
       Err(why) => PersonAnswer::Failed {
         reason: fill(&POLICY.people.node_failed, &[("node", node), ("why", &why)]),
@@ -433,6 +452,18 @@ impl PersonRoad {
   /// names, or why it was not. The node is never stood in for, and an account names one or the call is refused
   /// before anything is read or run.
   pub async fn call(&self, account: i64, messenger: &ChatMessengerAccount, act: PersonAct) -> PersonAnswer {
+    self.call_laying(account, messenger, act, Vec::new()).await
+  }
+
+  /// One call that lays the files it attaches in the account's outbox on the node before its run, each under
+  /// the name its act gives it.
+  pub async fn call_laying(
+    &self,
+    account: i64,
+    messenger: &ChatMessengerAccount,
+    act: PersonAct,
+    files: Vec<Laying>,
+  ) -> PersonAnswer {
     let node = match Self::node_of(messenger) {
       Ok(node) => node,
       Err(refused) => return refused,
@@ -450,7 +481,7 @@ impl PersonRoad {
       pace.wait_turn().await;
     }
 
-    let answer = self.answered_on(&node, account, &call).await;
+    let answer = self.answered_on(&node, account, &call, &files).await;
 
     if writes {
       pace.write_ended(tokio::time::Instant::now());
@@ -465,11 +496,20 @@ impl PersonRoad {
   }
 
   /// The program laid on the node where it does not hold the one carried, then run with the call.
-  async fn run_on(&self, node: &str, account: i64, call: &PersonCall) -> Result<PersonAnswer, String> {
+  async fn run_on(
+    &self,
+    node: &str,
+    account: i64,
+    call: &PersonCall,
+    files: &[Laying],
+  ) -> Result<PersonAnswer, String> {
     let shell = self.node.shell(node).await?;
     let system =
       system_of(&shell).ok_or_else(|| format!("the node's shell {shell} is no system the road runs"))?;
-    let placed = self.node.run(node, account, system.shell(), &system.place(), BTreeMap::new()).await?;
+    let placed = self
+      .node
+      .run(node, account, system.shell(), &system.place(&account.to_string()), BTreeMap::new())
+      .await?;
     let line = placed.stdout.lines().rev().find(|line| line.contains('|')).unwrap_or_default();
     let (folder, standing) = line
       .trim()
@@ -488,6 +528,15 @@ impl PersonRoad {
     }
 
     let account_folder = system.join(folder, &account.to_string());
+    let outbox = system.join(&account_folder, &POLICY.people.outbox_folder);
+
+    for file in files {
+      self
+        .node
+        .upload(node, account, &system.join(&outbox, &file.laid), file.bytes.clone())
+        .await?;
+    }
+
     let env = BTreeMap::from([
       (CALL_VARIABLE.to_owned(), call.encoded()),
       (FOLDER_VARIABLE.to_owned(), account_folder.clone()),

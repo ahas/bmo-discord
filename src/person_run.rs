@@ -18,8 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::person_call::{
-  CALL_VARIABLE, ContactRow, Done, FOLDER_VARIABLE, HeardLine, PersonAct, PersonAnswer, PersonCall,
-  RoomRow, SignIn,
+  Attached, CALL_VARIABLE, ContactRow, Done, FOLDER_VARIABLE, HeardLine, PersonAct, PersonAnswer,
+  PersonCall, RoomRow, SignIn,
 };
 use crate::person_road::{printed, sha256};
 use crate::policy::{POLICY, fill};
@@ -29,6 +29,8 @@ const DIRECT: i64 = 1;
 /// Discord's relationship type for a friend: an account the person accepted, not one they blocked, asked, or
 /// were asked by.
 const FRIEND: i64 = 0;
+/// Discord's JSON error codes for a request or a file larger than it takes.
+const TOO_LARGE: [i64; 2] = [40005, 50045];
 /// The word a run is started with to be the account's resident in place of one call.
 pub const RESIDENT_WORD: &str = "resident";
 
@@ -123,7 +125,15 @@ async fn act(discord: &Discord, call: &PersonCall, folder: &Path) -> Result<Done
       channel,
       text,
       reply_to,
-    } => discord.wrote(channel, text, reply_to.as_deref()).await,
+      files,
+    } => {
+      let outbox = folder.join(&POLICY.people.outbox_folder);
+      let written = discord.wrote(channel, text, reply_to.as_deref(), files, &outbox).await;
+      // The outbox holds this write's files alone once it is done, whatever came of it, and any a run that never
+      // started left behind.
+      cleared(&outbox);
+      written
+    }
     PersonAct::Contacts => discord.contacts().await,
     PersonAct::Open { user } => discord.opened(user).await,
     PersonAct::Pump { taken, read } => pumped(call, folder, taken, read).await,
@@ -589,6 +599,17 @@ fn rooms_learnt(folder: &Path) -> Result<Done, PersonAnswer> {
   Ok(Done::Rooms { rooms })
 }
 
+/// Every file in the outbox removed, the folder left standing for the next write.
+fn cleared(outbox: &Path) {
+  let Ok(entries) = std::fs::read_dir(outbox) else {
+    return;
+  };
+
+  for entry in entries.flatten() {
+    let _ = std::fs::remove_file(entry.path());
+  }
+}
+
 /// The resident told to stand down: the word left in its folder, which it reads at its next beat.
 fn stopped(folder: &Path) -> PersonAnswer {
   if !folder.as_os_str().is_empty() {
@@ -631,28 +652,40 @@ impl Discord {
     path: &str,
     body: Option<Value>,
   ) -> Result<Value, PersonAnswer> {
-    let mut request = self
-      .http
-      .request(method, format!("{}{path}", self.api))
-      .header(reqwest::header::AUTHORIZATION, &self.token)
-      .header(reqwest::header::USER_AGENT, &self.client);
+    let mut request = self.request(method, path);
 
     if let Some(body) = body {
       request = request.json(&body);
     }
 
+    let (status, said) = self.answered(request).await?;
+
+    if (200..300).contains(&status) {
+      return Ok(said);
+    }
+
+    Err(self.refused(status, &said))
+  }
+
+  /// A request made as the account: its token bare and the client name.
+  fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+    self
+      .http
+      .request(method, format!("{}{path}", self.api))
+      .header(reqwest::header::AUTHORIZATION, &self.token)
+      .header(reqwest::header::USER_AGENT, &self.client)
+  }
+
+  /// The status Discord answered a request with and what it said, or the failure of a Discord not reached.
+  async fn answered(&self, request: reqwest::RequestBuilder) -> Result<(u16, Value), PersonAnswer> {
     let answer = request
       .send()
       .await
       .map_err(|why| self.failed(&format!("Discord could not be reached: {why}")))?;
-    let status = answer.status();
+    let status = answer.status().as_u16();
     let said: Value = answer.json().await.unwrap_or(Value::Null);
 
-    if status.is_success() {
-      return Ok(said);
-    }
-
-    Err(self.refused(status.as_u16(), &said))
+    Ok((status, said))
   }
 
   fn failed(&self, why: &str) -> PersonAnswer {
@@ -686,23 +719,165 @@ impl Discord {
     }
   }
 
-  /// Words into the channel. A reply points at the message with `fail_if_not_exists` off, so an answer is never
-  /// refused whole because the message it was aimed at has been taken down.
-  async fn wrote(&self, channel: &str, text: &str, reply_to: Option<&str>) -> Result<Done, PersonAnswer> {
+  /// Words into the channel, with the files laid in the outbox attached to the same message. A reply points at
+  /// the message with `fail_if_not_exists` off, so an answer is never refused whole because the message it was
+  /// aimed at has been taken down.
+  async fn wrote(
+    &self,
+    channel: &str,
+    text: &str,
+    reply_to: Option<&str>,
+    files: &[Attached],
+    outbox: &Path,
+  ) -> Result<Done, PersonAnswer> {
     let mut body = json!({ "content": text });
 
     if let Some(message) = reply_to {
       body["message_reference"] = json!({ "message_id": message, "fail_if_not_exists": false });
     }
 
-    let answer = self
-      .ask(reqwest::Method::POST, &format!("/channels/{channel}/messages"), Some(body))
-      .await?;
+    let path = format!("/channels/{channel}/messages");
+    let answer = if files.is_empty() {
+      self.ask(reqwest::Method::POST, &path, Some(body)).await?
+    } else {
+      self.attached(channel, body, files, outbox).await?
+    };
 
     Ok(Done::Written {
       message: text_of(&answer, "id"),
       author: answer.get("author").and_then(|author| text_of(author, "id")),
     })
+  }
+
+  /// One message carrying files, through the route Discord's own client uploads by: the files are announced
+  /// to the channel by name and size, each one's bytes are put to the upload address Discord answers with, and
+  /// the message names every uploaded file. A message Discord finds too large is refused naming every file it
+  /// carried, with its kind and size.
+  async fn attached(
+    &self,
+    channel: &str,
+    mut body: Value,
+    files: &[Attached],
+    outbox: &Path,
+  ) -> Result<Value, PersonAnswer> {
+    let mut held = Vec::with_capacity(files.len());
+
+    for file in files {
+      let bytes = std::fs::read(outbox.join(&file.laid)).map_err(|why| {
+        self.failed(&format!(
+          "the {} {} laid for this message could not be read: {}",
+          file.kind,
+          file.name,
+          why.kind()
+        ))
+      })?;
+      held.push(bytes);
+    }
+
+    let announced: Vec<Value> = files
+      .iter()
+      .zip(&held)
+      .enumerate()
+      .map(|(index, (file, bytes))| {
+        json!({ "id": index.to_string(), "filename": file.name, "file_size": bytes.len() })
+      })
+      .collect();
+    let (status, said) = self
+      .answered(
+        self
+          .request(reqwest::Method::POST, &format!("/channels/{channel}/attachments"))
+          .json(&json!({ "files": announced })),
+      )
+      .await?;
+
+    if !(200..300).contains(&status) {
+      return Err(self.not_taken(files, status, &said));
+    }
+
+    let slots = said.get("attachments").and_then(Value::as_array).cloned().unwrap_or_default();
+
+    if slots.len() != files.len() {
+      return Err(self.failed(&format!(
+        "Discord gave {} upload addresses for {} files",
+        slots.len(),
+        files.len()
+      )));
+    }
+
+    let mut attachments = Vec::with_capacity(files.len());
+
+    for (index, ((file, bytes), slot)) in files.iter().zip(held).zip(&slots).enumerate() {
+      let (Some(address), Some(uploaded)) = (text_of(slot, "upload_url"), text_of(slot, "upload_filename"))
+      else {
+        return Err(
+          self.failed(&format!("Discord gave no upload address for the {} {}", file.kind, file.name)),
+        );
+      };
+      // The upload address is signed by Discord itself, so the account's token never goes with it.
+      let put = self
+        .http
+        .put(address)
+        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .header(reqwest::header::USER_AGENT, &self.client)
+        .body(bytes)
+        .send()
+        .await
+        .map_err(|why| {
+          self.failed(&format!("the {} {} could not be uploaded: {why}", file.kind, file.name))
+        })?;
+
+      if !put.status().is_success() {
+        return Err(self.failed(&format!(
+          "the upload of the {} {} was answered {}",
+          file.kind,
+          file.name,
+          put.status().as_u16()
+        )));
+      }
+
+      attachments
+        .push(json!({ "id": index.to_string(), "filename": file.name, "uploaded_filename": uploaded }));
+    }
+
+    if body["content"].as_str().is_some_and(str::is_empty) {
+      body.as_object_mut().map(|held| held.remove("content"));
+    }
+    body["attachments"] = Value::Array(attachments);
+
+    let (status, said) = self
+      .answered(
+        self
+          .request(reqwest::Method::POST, &format!("/channels/{channel}/messages"))
+          .json(&body),
+      )
+      .await?;
+
+    if (200..300).contains(&status) {
+      return Ok(said);
+    }
+
+    Err(self.not_taken(files, status, &said))
+  }
+
+  /// Discord's no to a message carrying files: too large for the account, named by every file it carried with
+  /// its kind and size, or any other refusal in Discord's own words.
+  fn not_taken(&self, files: &[Attached], status: u16, said: &Value) -> PersonAnswer {
+    let code = said.get("code").and_then(Value::as_i64);
+
+    // Discord answers past what the account may upload 413, or 400 with its code 40005 or 50045.
+    if status == 413 || code.is_some_and(|code| TOO_LARGE.contains(&code)) {
+      let named: Vec<String> = files
+        .iter()
+        .map(|file| format!("{} {}, {} bytes", file.kind, file.name, file.size))
+        .collect();
+      let message = said.get("message").and_then(Value::as_str).unwrap_or("Request entity too large");
+
+      return PersonAnswer::Refused {
+        reason: fill(&POLICY.people.files_too_large, &[("files", &named.join("; ")), ("said", message)]),
+      };
+    }
+
+    self.refused(status, said)
   }
 
   /// The people the account can write to: the ones its own one-to-one channels are with, and its friends beside

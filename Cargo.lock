@@ -212,6 +212,7 @@ dependencies = [
  "bmo-text",
  "clap",
  "futures-util",
+ "mime",
  "reqwest",
  "serde",
  "serde_json",

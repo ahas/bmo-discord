@@ -24,6 +24,7 @@ use crate::policy::{POLICY, WORDS};
 use crate::seam::{Gateway, GatewayFailure};
 
 pub mod people;
+mod person_files;
 
 pub const KEY: &str = "discord";
 
@@ -297,18 +298,17 @@ impl DiscordProvider {
   }
 
   /// The refusal of a document larger than the dialect's file limit, which Discord would refuse whole, told by
-  /// its size alone so a file that arrived as a part is not read; none for any other send.
+  /// its name and size alone so a file that arrived as a part is not read; none for any other send.
   async fn oversized(&self, send: &ChatSend) -> Result<Option<ChatRefusal>, ChatFailure> {
-    let ChatSend::Document { bytes, .. } = send else {
+    let ChatSend::Document { bytes, file_name } = send else {
       return Ok(None);
     };
     let size = bytes.size().await?;
-    let limit = POLICY.dialect.file_bytes;
 
-    Ok((size > limit).then(|| ChatRefusal::Platform {
-      label: self.label().to_owned(),
-      detail: format!("The file is {size} bytes, and Discord takes at most {limit}."),
-    }))
+    Ok(
+      (size > POLICY.dialect.file_bytes)
+        .then(|| self.too_large(person_files::FILE, file_name, &size.to_string())),
+    )
   }
 
   /// The refusal the service answers with, from the error shape the gateway answered with. A send this
@@ -476,7 +476,7 @@ impl ChatProvider for DiscordProvider {
   }
 
   /// The sends the policy lists, with `peopleTyping` and `presence` while the bot account's socket hears
-  /// each, as the gateway last answered, and a person's own listing and start where the road stands.
+  /// each, as the gateway last answered, and a person's own listing, start and album where the road stands.
   fn can(&self) -> BTreeSet<ChatCapability> {
     let mut can = POLICY.can.clone();
 
@@ -484,6 +484,9 @@ impl ChatProvider for DiscordProvider {
       can.insert(ChatCapability::ContactList);
       can.insert(ChatCapability::RoomList);
       can.insert(ChatCapability::StartChat);
+      // Several pictures in one message are a person's account's alone: the application's own account posts a
+      // picture as an embed by its address (docs/people.md, 「Which calls take it」).
+      can.insert(ChatCapability::Album);
     }
 
     if let Ok(hearing) = self.hearing.read() {
@@ -645,6 +648,13 @@ impl ChatProvider for DiscordProvider {
       return Ok(ChatSendResult::Refused(ChatRefusal::AccountUnavailable {
         label: self.label().to_owned(),
         detail: POLICY.people.messenger_unnamed.clone(),
+      }));
+    }
+
+    if matches!(request.send, ChatSend::Album { .. }) {
+      return Ok(ChatSendResult::Refused(ChatRefusal::Platform {
+        label: self.label().to_owned(),
+        detail: POLICY.people.bot_album.clone(),
       }));
     }
 

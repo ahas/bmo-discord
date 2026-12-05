@@ -31,6 +31,8 @@ pub struct DialectPolicy {
   pub album_photos: u64,
   /// The largest file a guild with no boost takes, in bytes.
   pub file_bytes: u64,
+  /// The refusal of a file past that size, naming its kind, its name and its size.
+  pub too_large: String,
   /// What a writer in such a room is told its marks become.
   pub writing: String,
 }
@@ -54,6 +56,8 @@ pub struct PeoplePolicy {
   pub program_windows: String,
   /// The file in an account's folder each run writes its answer to, read back where the node cut the output.
   pub answer_file: String,
+  /// The folder in an account's folder the files a write attaches are laid in before its run.
+  pub outbox_folder: String,
   /// The REST address a person's calls go to where the deployment names none.
   pub api_url: String,
   /// The socket address a person's account is read on where the deployment names none.
@@ -103,6 +107,12 @@ pub struct PeoplePolicy {
   pub messenger_unnamed: String,
   /// A send kind the person's account does not carry.
   pub person_verb: String,
+  /// An album sent in the deployment's own account, which carries albums through a person's account alone.
+  pub bot_album: String,
+  /// A picture by an address the service could not fetch, naming it and why.
+  pub picture_unfetched: String,
+  /// Discord refusing a message as too large, naming each file it carried with its kind and size.
+  pub files_too_large: String,
   /// A send into one person's own room under another account, or under none.
   pub person_room: String,
   /// A sign-in that cannot be read, and one that names neither a login account and password nor a token.

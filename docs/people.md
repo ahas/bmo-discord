@@ -40,13 +40,24 @@ flowchart LR
   node of the person's and never in the bot's or the owner's account; a call that cannot run there fails saying
   why. The node service answers a run on a node whose resident program is not attached, or on a node reached
   over its own login alone, with its own refusal, which the call passes on.
-- **What a person's account does:** a send of words (`text`) — in the person's own voice (`human-reader`) or
-  the agent's behind its prefix (`human-avatar`) — aimed at a message where the send names one; the people they
-  can write to, listed; and a one-to-one with one of them started, the one they already have where Discord names
-  it. Every other send kind is refused `platform` with the policy's `person_verb`: a picture, a file, a
-  sticker, a reaction, a pin, an edit and the typing state. An account that is not the application's sends
-  embeds and stickers only as the application's own, and a reaction or a pin carries no mark of whose it is;
-  the typing state would cost a run on the node for a mark that lapses in ten seconds. What a person's account
+- **What a person's account does:** a send of words (`text`), a picture with its words (`photo`), several
+  pictures with their words in one message (`album`, declared while the road stands) and any other file, a video,
+  a sound or a document (`document`) — in the person's own voice (`human-reader`) or the agent's behind its prefix
+  (`human-avatar`) — aimed at a message where the send names one; the people they can write to, listed; and a
+  one-to-one with one of them started, the one they already have where Discord names it. Every other send kind is
+  refused `platform` with the policy's `person_verb`: a sticker, a reaction, a pin, an edit and the typing state.
+  An account that is not the application's sends embeds and stickers only as the application's own, and a
+  reaction or a pin carries no mark of whose it is; the typing state would cost a run on the node for a mark that
+  lapses in ten seconds. The deployment's own account and the owner's send no album, refused `platform` with the
+  policy's `bot_album`.
+- **What a person's account sends as files** (「What a run does」): every file goes as an attachment of the one
+  message its words go in, never as an embed. A picture given by its web address is fetched by the service, named
+  by the last part of the address with the extension its content type names where that part has none; an
+  album's picture given inline keeps its name; a document keeps its file name. Each file is held to the dialect's
+  `file_bytes` by the judge the deployment's own document is held to, before anything is laid on the node, and
+  refused naming its kind, name and size. An album's picture that does not come is answered in `missed`; an album
+  none of whose pictures came is refused `no-picture-sent`. In `human-avatar` a file with no words carries the
+  agent's mark alone, so its echo is known as the agent's line. What a person's account
   is told in its one-to-ones is read as 「Reading」 states.
 - **Nothing of the person's account is asked before it is called on.** The road confirms an account by the call
   it is made for, and never on its own: no standing check runs for every person, since that would put a call on
@@ -79,7 +90,8 @@ flowchart LR
   folder, read back by a download where the node cut the output short. The run always exits 0.
 - **One run at a time for an account:** the service holds a lock for each account while its run goes, and paces
   the writes through it.
-- **What the account's folder keeps:** the session (`session.json`, the token Discord answered the sign-in with,
+- **What the account's folder keeps:** the files a write attaches, in `outbox/` until that write is done, the
+  session (`session.json`, the token Discord answered the sign-in with,
   beside a digest of the sign-in it is for), a sign-in held up (`held.json`), the resident's state, the stamp of
   the last pump, the resident's settings with the channels to read, the rooms the resident learnt (`rooms.json`),
   and the lines read and not yet let go (`heard/`). Nothing of it leaves the node.
@@ -107,6 +119,13 @@ flowchart LR
 
 ## What a run does
 
+- **Files:** the service lays each file in the account's `outbox` folder through the node service's file
+  transfer, under a name it makes, never the sender's; the place step makes the folder. The run sends them the
+  way Discord's own client uploads: `POST /channels/{channel}/attachments` announces each file by index, shown
+  name and size, each file's bytes are put to the signed upload address Discord answers with, carrying no token,
+  and the message names every uploaded file in `attachments`. The outbox is emptied after the write, whatever
+  came of it. A message or file Discord finds too large (413, or its code 40005 or 50045) is refused with the
+  policy's `files_too_large`, naming every file with its kind and size.
 - **Words:** `POST /channels/{channel}/messages` with the content, behind the agent's prefix where the voice is
   the avatar's, and a message reference where the send names one — `fail_if_not_exists` off, so an answer is not
   refused whole because the message it points at was taken down. Discord's answer carries the message it made: its
@@ -252,10 +271,12 @@ aside, `tests/node_caller.rs` holds the readying.
 
 The declaration tests hold the person road's declaration and its sign-in fields. The people tests, against a
 stand-in node service and gateway, hold the calls going to the node the account names, the refusals before a
-call, the program laid where it differs, an answer read back from the folder, the reading of an account the
+call, pictures, an album with a picture missed and a file laid in the outbox and attached to one write, a file
+past the limit refused by its name and size, the program laid where it differs, an answer read back from the folder, the reading of an account the
 receiving side lists with its lines handed to the gateway and let go with the next pump and the channels of its
 rooms asked read named to the resident, a person's rooms listed and numbered, and a hand-over naming the account
-it was read through. The program's tests, against a stand-in Discord, hold the REST calls, the sign-in
+it was read through. The program's tests, against a stand-in Discord, hold the REST calls, files uploaded and attached to one message
+and let go of, a message too large refused naming its files, the sign-in
 with a session kept, a code asked for, sent and taken, a captcha and a wrong password held or told, a refused
 session signed in once again, a pump, a room listing and a stop in the account's folder. The resident's tests,
 against a stand-in of Discord's socket, hold which lines it lays, the rooms it writes down and the guilds it asks

@@ -10,9 +10,10 @@ use bmo_chat::{
 };
 
 use super::DiscordProvider;
+use super::person_files::Gathered;
 use crate::people::{PeopleAsk, PersonRoomAsk, PersonRoomsAsk, PersonSend, RoomChannel};
-use crate::person_call::{Done, PersonAct, PersonAnswer};
-use crate::person_road::PersonRoad;
+use crate::person_call::{Attached, Done, PersonAct, PersonAnswer};
+use crate::person_road::{Laying, PersonRoad, sha256};
 use crate::policy::{POLICY, WORDS, fill};
 
 impl DiscordProvider {
@@ -34,13 +35,17 @@ impl DiscordProvider {
   }
 
   /// The words a send puts out in a voice: in `human-avatar` behind the prefix, followed by one space unless it
-  /// ends in one, and left as they stand where they already begin with its mark; in the person's own voice
-  /// exactly as given.
+  /// ends in one, left as they stand where they already begin with its mark, and the mark alone where a file
+  /// carries no words, so its echo is still known as the agent's; in the person's own voice exactly as given.
   fn words(voice: ChatVoice, given: &str, prefix: Option<&str>) -> String {
     if voice != ChatVoice::HumanAvatar {
       return given.to_owned();
     }
     let prefix = prefix.unwrap_or_default();
+
+    if given.is_empty() {
+      return Self::mark(prefix).to_owned();
+    }
 
     if given.starts_with(Self::mark(prefix)) {
       return given.to_owned();
@@ -53,15 +58,21 @@ impl DiscordProvider {
     }
   }
 
-  /// Words into a room in a person's own account, in their voice or the agent's behind the send's prefix. The
-  /// room is one this provider's socket reads, or one that is that account's own.
+  /// Words, a picture, several pictures or a file into a room in a person's own account, in their voice or the
+  /// agent's behind the send's prefix, as one message. The room is one this provider's socket reads, or one that
+  /// is that account's own.
   pub(super) async fn send_as_person(
     &self,
     request: &ChatSendRequest,
     messenger: &ChatMessengerAccount,
   ) -> Result<ChatSendResult, ChatFailure> {
-    let ChatSend::Text { text, fold, .. } = &request.send else {
-      return Ok(ChatSendResult::Refused(self.person_refusal(POLICY.people.person_verb.clone())));
+    let (given, fold) = match &request.send {
+      ChatSend::Text { text, fold, .. } => (text.as_str(), Some(*fold)),
+      ChatSend::Photo { caption, .. } | ChatSend::Album { caption, .. } => {
+        (caption.as_deref().unwrap_or_default(), None)
+      }
+      ChatSend::Document { .. } => ("", None),
+      _ => return Ok(ChatSendResult::Refused(self.person_refusal(POLICY.people.person_verb.clone()))),
     };
     let voice = match request.mode {
       Some(voice @ (ChatVoice::HumanReader | ChatVoice::HumanAvatar)) => voice,
@@ -111,14 +122,45 @@ impl DiscordProvider {
       return Ok(ChatSendResult::Refused(self.person_refusal(format!("There is no message {named}."))));
     }
 
-    let words = self.dialect.outgoing(&Self::words(voice, text, prefix.as_deref()), *fold);
+    // The size each file takes is judged before anything is laid on the node, by the judge the deployment's
+    // own account's document is held to.
+    let (files, missed) = match self.gathered(&request.send).await? {
+      Gathered::Files { files, missed } => (files, missed),
+      Gathered::Refused(refusal) => return Ok(ChatSendResult::Refused(refusal)),
+    };
+    let words = Self::words(voice, given, prefix.as_deref());
+    let words = match fold {
+      Some(fold) => self.dialect.outgoing(&words, fold),
+      None => self.dialect.convert(&words).markup,
+    };
+    let (attached, laying): (Vec<Attached>, Vec<Laying>) = files
+      .into_iter()
+      .enumerate()
+      .map(|(index, file)| {
+        let laid = format!("{index}-{}", sha256(&file.bytes));
+        let size = file.bytes.len() as u64;
+        (
+          Attached {
+            name: file.name,
+            laid: laid.clone(),
+            kind: file.kind.to_owned(),
+            size,
+          },
+          Laying {
+            laid,
+            bytes: file.bytes,
+          },
+        )
+      })
+      .unzip();
     let act = PersonAct::Write {
       channel: channel_id,
       text: words,
       reply_to: message_id,
+      files: attached,
     };
 
-    let (message, author) = match road.call(account, messenger, act).await {
+    let (message, author) = match road.call_laying(account, messenger, act, laying).await {
       PersonAnswer::Done {
         done: Done::Written { message, author },
       } => (message, author),
@@ -146,7 +188,7 @@ impl DiscordProvider {
 
     Ok(ChatSendResult::Sent(ChatSent {
       message_id: numbered.message_id,
-      missed: Vec::new(),
+      missed,
     }))
   }
 

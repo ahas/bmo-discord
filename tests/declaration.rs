@@ -190,6 +190,10 @@ async fn a_person_road_declares_the_account_ways_the_credential_and_the_two_call
   let can = provider.can();
 
   assert!(can.contains(&ChatCapability::ContactList) && can.contains(&ChatCapability::StartChat));
+  assert!(
+    can.contains(&ChatCapability::Album),
+    "several pictures in one message go through a person's account"
+  );
   assert!(provider.undeclared(ChatCapability::ContactList).is_none());
 }
 
@@ -202,6 +206,7 @@ async fn no_person_road_declares_none_of_them() {
   assert!(provider.sign_in().is_none());
   assert!(provider.undeclared(ChatCapability::ContactList).is_some());
   assert!(provider.undeclared(ChatCapability::StartChat).is_some());
+  assert!(provider.undeclared(ChatCapability::Album).is_some());
   assert!(
     provider.unattached(Some(&messenger())).is_some(),
     "a call carrying one is refused before the provider"

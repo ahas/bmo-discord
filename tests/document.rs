@@ -81,7 +81,10 @@ async fn a_document_over_the_file_limit_is_refused_without_the_gateway() {
 
   match sent {
     Ok(ChatSendResult::Refused(ChatRefusal::Platform { detail, .. })) => {
-      assert_eq!(detail, format!("The file is {} bytes, and Discord takes at most {limit}.", limit + 1))
+      assert_eq!(
+        detail,
+        format!("The file notes.txt is {} bytes, and Discord takes at most {limit}.", limit + 1)
+      )
     }
     other => panic!("a refusal by size, not {other:?}"),
   }

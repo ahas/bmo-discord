@@ -36,7 +36,7 @@ is set up and what it can do.
 | `key` | `discord` |
 | `label` | the platform's name in the deployment's language pack (「Language」) |
 | `configured` | null where `BMO_DISCORD_TOKEN` is set, else the sentence naming it |
-| `can` | `text`, `replyTo`, `photo`, `document`, `sticker`, `reaction`, `pin`, `typing`, `edit` and `memberList`, as `policy/discord.toml` lists them; `peopleTyping` while the bot account's socket runs, and `presence` while it runs with the presence intent granted (「Typing and presence」); `contactList`, `roomList` and `startChat` while the person road stands, which are a person's own account's calls (`docs/people.md`, 「Which calls take it」) |
+| `can` | `text`, `replyTo`, `photo`, `document`, `sticker`, `reaction`, `pin`, `typing`, `edit` and `memberList`, as `policy/discord.toml` lists them; `peopleTyping` while the bot account's socket runs, and `presence` while it runs with the presence intent granted (「Typing and presence」); `contactList`, `roomList`, `startChat` and `album` while the person road stands, which are a person's own account's calls (`docs/people.md`, 「Which calls take it」) |
 | `dialect` | `discord-markdown` (「The dialect」) |
 | `shows` | null |
 | `numbering` | `assigned` for rooms, people and messages, with the rooms' and people's ranges declared (「Numbering」) |
@@ -370,7 +370,8 @@ Every refusal is a bmo-chat refusal code with its English sentence, answered wit
 | a `human-avatar` send with no prefix, or a blank one | `platform` | "A human-avatar send needs a prefix, and this send names none." |
 | an edit, a reaction or a pin of a message this provider has not numbered | `platform` | "There is no message {message}." |
 | a sticker the pairing does not hold | `platform` | "No sticker is paired with {emoji}." |
-| a document larger than the dialect's `fileBytes` | `platform` | "The file is {size} bytes, and Discord takes at most {limit}." |
+| a document larger than the dialect's `fileBytes` | `platform` | "The file {name} is {size} bytes, and Discord takes at most {limit}." |
+| an album in the deployment's own account or the owner's | `platform` | the policy's `bot_album` |
 | a send the declaration does not carry | `unsupported-capability` | |
 | a call carrying a person's messenger account | as `docs/people.md` states them | the road's own sentences, from `policy/discord.toml` |
 
