@@ -164,6 +164,7 @@ gateway confirms the account with Discord before either mode stands; the pace is
 
 | Variable | Read by | Meaning |
 |---|---|---|
+| `BMO_OWNER_ID` | service | the owner's account number on the receiving side; a send in a person's voice naming it goes out through the owner's account while no person road stands, and none does while it is unset |
 | `BMO_DISCORD_OWNER_TOKEN` | gateway | the owner's own user token; the owner's account modes are inactive until the gateway has confirmed with Discord that it is the account `BMO_DISCORD_OWNER_ID` names |
 | `BMO_DISCORD_OWNER_PACE_MS` | gateway | the least time, in milliseconds, between one call on the owner's account ending and the next starting; `owner_pace_ms` in `policy/discord.toml` where unset |
 

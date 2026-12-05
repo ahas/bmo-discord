@@ -94,6 +94,8 @@ pub struct PeoplePolicy {
   pub person_node: String,
   /// A call that needs the road while no road stands.
   pub person_road: String,
+  /// A send in a person's voice that names an account and no messenger account of it.
+  pub messenger_unnamed: String,
   /// A send kind the person's account does not carry.
   pub person_verb: String,
   /// A send into one person's own room under another account, or under none.

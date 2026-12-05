@@ -111,6 +111,9 @@ writes_per_minute = 6
 
 person_node = "Discord reads a person's own account through a node of theirs: set the messenger account to a node."
 person_road = "Discord holds its own account alone: no person road stands until its node settings are set."
+# The detail of the `account-unavailable` refusal of a send in a person's voice that names an account and no
+# messenger account of it: no other account, the owner's road among them, speaks in its place.
+messenger_unnamed = "The send in a person's voice names an account and no messenger account of it; no other account speaks in its place."
 person_verb = "A person's own Discord account sends words alone."
 person_room = "Room {room} is a person's own one-to-one and takes sends through that person's messenger account alone."
 sign_in_unreadable = "The Discord sign-in of account {account} could not be read ({why}); set the account's login and password in the messenger account."

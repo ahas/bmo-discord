@@ -131,8 +131,10 @@ stand on it (`docs/api.md`, 「Health」).
 
 ## The owner's account
 
-The owner's own Discord account, which `human-reader` and `human-avatar` send through. The provider holds its
-token and nothing else of it: no socket is opened on it, and every room is read on the bot account's.
+The owner's own Discord account, which `human-reader` and `human-avatar` send through for a send that names the
+owner's account, `BMO_OWNER_ID`, while no person road stands (`docs/people.md`, 「Which calls take it」). The
+provider holds its token and nothing else of it: no socket is opened on it, and every room is read on the bot
+account's.
 
 - **The gateway confirms the account with its own call.** As it starts, and every `owner_confirm_ms` of
   `policy/discord.toml` after, the gateway asks Discord whose the token is, through the owner's account at the

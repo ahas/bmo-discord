@@ -134,6 +134,12 @@ impl DiscordProvider {
     }
   }
 
+  /// Whether a send naming no messenger account names the owner's account, the one person's account the
+  /// deployment holds itself while no person road stands.
+  fn owners(&self, request: &ChatSendRequest) -> bool {
+    self.people.is_none() && request.account_id.is_some() && request.account_id == self.config.owner_account
+  }
+
   /// Where the provider is not configured, the missing setting and every mode down for it, as health says
   /// them beside a ready answer; none where it is configured.
   fn unconfigured(&self) -> Option<String> {
@@ -612,6 +618,19 @@ impl ChatProvider for DiscordProvider {
     // own accounts never stand in for it (docs/people.md, 「Which calls take it」).
     if let Some(messenger) = request.messenger_account.as_ref() {
       return self.send_as_person(&request, messenger).await;
+    }
+
+    // A send in a person's voice that names no messenger account goes out in the owner's account only where it
+    // names his account and no person road stands, the road attaching his account as anyone's otherwise; any
+    // other is refused, since the owner's road never speaks for an account it is not (bmo-chat's
+    // docs/contract.md, "The account a call is for"). One naming no account at all the base has refused already.
+    if matches!(request.mode, Some(ChatVoice::HumanReader | ChatVoice::HumanAvatar))
+      && !self.owners(&request)
+    {
+      return Ok(ChatSendResult::Refused(ChatRefusal::AccountUnavailable {
+        label: self.label().to_owned(),
+        detail: POLICY.people.messenger_unnamed.clone(),
+      }));
     }
 
     if let Some(refusal) = self.oversized(&request.send).await? {

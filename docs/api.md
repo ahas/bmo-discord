@@ -144,7 +144,9 @@ line read back down the bot account's socket is known (`docs/people.md`, 「What
 send into a room that is another person's own one-to-one is refused `platform`; so is a send into such a room
 that carries no messenger account, whoever the voice it names.
 
-A send whose `mode` names `human-reader` or `human-avatar` goes out through the owner's account, at the
+A send whose `mode` names `human-reader` or `human-avatar` and that carries no messenger account goes out through
+the owner's account only where no person road stands and it names the owner's account, `BMO_OWNER_ID`; any other
+is refused `account-unavailable` (`docs/people.md`, 「Which calls take it」). It goes out at the
 provider's pace, in a room that account answers, and only as `text`, `edit` or `typing`. `prefix` belongs to the
 `human-avatar` voice: its words go out behind it, and a send in that voice whose `prefix` is missing or blank is
 refused, since the provider holds no prefix of its own. In every other voice `prefix` puts nothing before the

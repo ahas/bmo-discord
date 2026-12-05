@@ -25,9 +25,13 @@ flowchart LR
 - **The provider attaches people's accounts where the person road is configured** (bmo-chat's
   `docs/contract.md`, "The account a call is for"). A call that carries a person's messenger account,
   `messengerAccount`, acts in that person's account and in no other: a send of words in their voice, a listing
-  of the people they can write to, and a one-to-one started for them. A call that carries none is the
-  deployment's own account's, as every call was before a person set one. Where the road is not configured the
-  provider attaches none, and bmo-chat refuses a call that carries one before the provider is asked.
+  of the people they can write to, and a one-to-one started for them; the owner's account among them, while the
+  road is configured. A call that carries none is the deployment's own account's, the bot's, and a send in a
+  person's voice that carries none is refused `account-unavailable` with the policy's `messenger_unnamed`, never
+  sent through the owner's road in that person's place. Where the road is not configured the provider attaches
+  none, bmo-chat refuses a call that carries one before the provider is asked, and a send in a person's voice
+  naming the account `BMO_OWNER_ID` names goes out on the owner's road; one naming any other account is refused
+  the same way.
 - **A person's Discord account is reached through a node of theirs alone.** The provider declares `accountWays`
   `node`, so a person's messenger account names the node it connects from, and the console offers that way
   alone. A call that hands `own` instead, or a node account that names no node, is refused `platform` with the

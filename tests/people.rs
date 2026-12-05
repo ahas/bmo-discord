@@ -20,7 +20,7 @@ use bmo_discord::policy::{POLICY, WORDS};
 use bmo_discord::provider::DiscordProvider;
 use serde_json::{Value, json};
 
-use crate::stand_in::{PERSON, Road, closed_port, gateway, provider_over};
+use crate::stand_in::{OWNERS_ACCOUNT, PERSON, Road, closed_port, gateway, provider_over};
 
 /// The room every test sends into, and the channel the gateway answers it stands for.
 const ROOM: i64 = -8_000_000_000_000;
@@ -231,6 +231,7 @@ impl Seam {
     let rooms = self.clone();
     let sends = self.clone();
     let heard = self.clone();
+    let owners = self.clone();
 
     Router::new()
       .route(
@@ -260,6 +261,16 @@ impl Seam {
           async move {
             seam.note("rooms", body);
             Json(json!({ "rooms": seam.rooms.lock().expect("the rooms are readable").clone() }))
+          }
+        }),
+      )
+      .route(
+        "/sends",
+        post(move |Json(body): Json<Value>| {
+          let seam = owners.clone();
+          async move {
+            seam.note("owner-sends", body);
+            Json(json!({ "messageId": NUMBERED }))
           }
         }),
       )
@@ -544,6 +555,58 @@ async fn an_account_naming_no_node_is_refused_with_the_road_untouched() {
 
   assert_eq!(refused(answer), POLICY.people.person_node);
   assert!(node.asked().runs.is_empty(), "a node is invented by nobody");
+}
+
+/// A send in a person's voice that names their account and no messenger account of it goes out nowhere: not on
+/// the node, and not through the owner's account in its place.
+#[tokio::test]
+async fn a_persons_voice_naming_no_messenger_account_is_refused_and_the_owners_road_untouched() {
+  let holding = Road::new("unnamed", Some("a-token-for-tests"), b"program");
+  let (provider, node, seam) = road(vec![], &holding).await;
+  let mut request = spoken("in whose account");
+  request.messenger_account = None;
+
+  let answer = provider.send(request).await;
+
+  match answer {
+    Ok(ChatSendResult::Refused(ChatRefusal::AccountUnavailable { detail, .. })) => {
+      assert_eq!(detail, POLICY.people.messenger_unnamed)
+    }
+    other => panic!("an account-unavailable refusal, not {other:?}"),
+  }
+  assert!(node.asked().runs.is_empty(), "nothing is asked of the node");
+  assert!(seam.asked().is_empty(), "nothing is asked of the gateway");
+}
+
+/// Where no person road stands, a send in a person's voice naming the owner's account goes out through the owner's
+/// account, and one naming another account is refused with nothing handed to the gateway.
+#[tokio::test]
+async fn without_a_road_only_the_owners_account_speaks_through_the_owners_road() {
+  let seam = Seam::new();
+  let provider = provider_over(true, gateway(seam.clone().router()).await, None);
+  let unset = |account: i64| {
+    let mut request = spoken("from the owner's account");
+    request.account_id = Some(account);
+    request.messenger_account = None;
+    request
+  };
+
+  match provider.send(unset(PERSON)).await {
+    Ok(ChatSendResult::Refused(ChatRefusal::AccountUnavailable { detail, .. })) => {
+      assert_eq!(detail, POLICY.people.messenger_unnamed)
+    }
+    other => panic!("an account-unavailable refusal, not {other:?}"),
+  }
+  assert!(seam.asked().is_empty(), "another account's send is handed to no road");
+
+  match provider.send(unset(OWNERS_ACCOUNT)).await {
+    Ok(ChatSendResult::Sent(sent)) => assert_eq!(sent.message_id, Some(NUMBERED)),
+    other => panic!("the owner's send went out, not {other:?}"),
+  }
+  assert_eq!(
+    seam.asked().iter().map(|(route, _)| route.as_str()).collect::<Vec<_>>(),
+    ["owner-sends"]
+  );
 }
 
 #[tokio::test]
