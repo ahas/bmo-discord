@@ -224,8 +224,8 @@ impl DiscordProvider {
   }
 
   /// The rooms one person's own account is in, as its resident on the node learnt them: its one-to-ones and its
-  /// guilds' text channels, each numbered by the gateway. A guild channel the bot account reads is answered with
-  /// every voice the room has; one it does not read, and every one-to-one, with the person's own voices alone.
+  /// guilds' text channels, each numbered by the gateway. A guild channel the bot account reads is answered as
+  /// `room` answers it; one it does not read, and every one-to-one, with the person's own active voices alone.
   pub(super) async fn rooms_of_person(
     &self,
     account: Option<i64>,
@@ -271,28 +271,36 @@ impl DiscordProvider {
       .await?
       .rooms;
 
-    Ok(
-      held
-        .into_iter()
-        .map(|held| {
-          let title = rooms
-            .iter()
-            .zip(&titles)
-            .find(|(row, _)| row.channel == held.channel)
-            .map(|(_, title)| title);
+    let active = self.active_voices();
+    let own: Vec<ChatVoice> = [ChatVoice::HumanReader, ChatVoice::HumanAvatar]
+      .into_iter()
+      .filter(|voice| active.contains(voice))
+      .collect();
+    let mut listed = Vec::with_capacity(held.len());
+    for held in held {
+      if held.bot_reads
+        && let Some(room) = self.room(held.room_id).await?
+      {
+        listed.push(room);
+        continue;
+      }
+      let title = rooms
+        .iter()
+        .zip(&titles)
+        .find(|(row, _)| row.channel == held.channel)
+        .map(|(_, title)| title);
 
-          ProviderRoom {
-            id: held.room_id,
-            owns: true,
-            identity: None,
-            kind: RoomKind::Group,
-            private_to: held.private_to,
-            title: title.filter(|title| !title.is_empty()).cloned(),
-            modes: (!held.bot_reads).then(|| vec![ChatVoice::HumanReader, ChatVoice::HumanAvatar]),
-          }
-        })
-        .collect(),
-    )
+      listed.push(ProviderRoom {
+        id: held.room_id,
+        owns: true,
+        identity: None,
+        kind: RoomKind::Group,
+        private_to: held.private_to,
+        title: title.filter(|title| !title.is_empty()).cloned(),
+        modes: Some(own.clone()),
+      });
+    }
+    Ok(listed)
   }
 
   /// A one-to-one in a person's own account with the contact the number names, numbered as that account's own.

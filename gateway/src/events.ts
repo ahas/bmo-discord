@@ -225,6 +225,15 @@ export function parsePresence(frame: GatewayFrame): DiscordPresence | null {
     : null;
 }
 
+// The guild a deletion says the account left, or null where the frame is none or the guild is only unavailable.
+export function parseGuildLeft(frame: GatewayFrame): string | null {
+  const payload = frame.d;
+
+  return frame.t === "GUILD_DELETE" && isRecord(payload) && typeof payload.id === "string" && payload.unavailable !== true
+    ? payload.id
+    : null;
+}
+
 // A guild as a session's start delivers it, or null where the frame is none or the guild is unavailable.
 export function parseGuild(frame: GatewayFrame): DiscordGuild | null {
   const payload = frame.d;

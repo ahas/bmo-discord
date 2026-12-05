@@ -237,6 +237,15 @@ impl Seam {
 
     Router::new()
       .route(
+        "/rooms/{room_id}",
+        get(move |Path(room): Path<i64>| async move {
+          Json(json!({
+            "id": room, "owns": true, "identity": 7, "kind": "group", "privateTo": null,
+            "title": "As The Bot Sees It", "modes": null,
+          }))
+        }),
+      )
+      .route(
         "/rooms/{room_id}/channel",
         get(move |State(seam): State<Arc<Self>>, Path(room): Path<i64>| {
           let seam = seam.clone();
@@ -870,9 +879,18 @@ async fn a_persons_rooms_are_their_one_to_ones_and_guild_channels_numbered_by_th
     vec![
       expected(-8_000_000_000_001, &WORDS.unknown_sender, Some(8_000_000_000_000), own.clone()),
       expected(-8_000_000_000_002, "general", None, own),
-      expected(-8_000_000_000_003, "random", None, None),
+      bmo_chat::ProviderRoom {
+        identity: Some(7),
+        title: Some("As The Bot Sees It".to_owned()),
+        ..expected(
+          -8_000_000_000_003,
+          "random",
+          None,
+          Some(vec![ChatVoice::BotAccount, ChatVoice::HumanReader, ChatVoice::HumanAvatar])
+        )
+      },
     ],
-    "a channel the bot reads keeps every voice the room has; the rest speak in the person's own alone"
+    "a channel the bot reads is answered as the room itself; the rest speak in the person's own voices alone"
   );
   assert_eq!(
     carried(&node.asked().program_run().expect("the node was asked").1).act,

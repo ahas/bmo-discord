@@ -394,6 +394,13 @@ export class Store {
         ).run({ chatId, guildId });
       },
 
+      // The guild a guild channel's room belongs to, or null where none is written down.
+      roomGuild: async (_provider: string, chatId: number): Promise<string | null> => {
+        const row = db.query("SELECT guild_id FROM guild_rooms WHERE chat_id = $chatId").get({ chatId }) as { guild_id: string } | null;
+
+        return row?.guild_id ?? null;
+      },
+
       // The rooms of a guild's channels the provider has numbered.
       guildRooms: async (_provider: string, guildId: string): Promise<number[]> =>
         (db.query("SELECT chat_id FROM guild_rooms WHERE guild_id = $guildId").all({ guildId }) as { chat_id: number }[])

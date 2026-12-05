@@ -16,6 +16,7 @@ import {
   parseDispatch,
   parseFrame,
   parseGuild,
+  parseGuildLeft,
   parsePresence,
   parseTyping,
   readyGuilds,
@@ -52,6 +53,8 @@ export interface GatewayListener {
   typing(typing: DiscordTyping): void;
   presence(presence: DiscordPresence): void;
   guild(guild: DiscordGuild): void;
+  // A guild the account left.
+  guildLeft(guildId: string): void;
 }
 
 interface Session {
@@ -82,7 +85,13 @@ function handOn(frame: GatewayFrame, listener: GatewayListener): void {
   const guild = parseGuild(frame);
 
   if (guild !== null) {
-    listener.guild(guild);
+    return listener.guild(guild);
+  }
+
+  const left = parseGuildLeft(frame);
+
+  if (left !== null) {
+    listener.guildLeft(left);
   }
 }
 

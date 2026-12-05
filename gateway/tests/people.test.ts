@@ -16,6 +16,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { botGuilds } from "../src/bot_guilds";
 import { Refusal } from "../src/chat";
 import { botAccount, discordConfig } from "../src/config";
 import { holdChatMachine } from "../src/machine";
@@ -46,6 +47,8 @@ const unheldNumber = 8_999_999_999_999;
 // the provider's own lines through the store's callback, the rest through the stand-in service.
 const posted: Record<string, unknown>[] = [];
 const askedAbout: string[] = [];
+// Every channel the stand-in Discord was asked about, whether it shows it or not.
+const looked: string[] = [];
 const handed: HandedMessage[] = [];
 // The path and query of every hand-over the stand-in service took.
 const handedPaths: string[] = [];
@@ -55,6 +58,10 @@ const discord = Bun.serve({
   port: 0,
   async fetch(request) {
     const path = new URL(request.url).pathname;
+
+    if (request.method === "GET" && path.startsWith("/channels/")) {
+      looked.push(path);
+    }
 
     if (request.method === "GET" && path === `/channels/${guildChannel}`) {
       askedAbout.push(guildChannel);
@@ -458,3 +465,33 @@ test("a guild channel's line read through a person's account is handed over wher
     { channel: guildChannel, roomId: guildRoom, privateTo: null, botReads: true },
   ]);
 });
+
+test("a guild the bot account's socket says it is not in settles a channel's reading with no call to Discord", async () => {
+  const account = 42;
+  const quiet = "621";
+  const service = new Service(`http://127.0.0.1:${discord.port}`, routeToken);
+  const line = (id: string, channel: string, guild: string) => ({
+    name: `0003-${id}.json`,
+    kind: "created" as const,
+    message: { id, channel_id: channel, guild_id: guild, content: `line ${id}`, timestamp: "2026-01-02T03:04:05.000Z", author: { id: strangerAccount, username: "tester" } },
+    account: personAccount,
+    recipients: [],
+    title: "elsewhere",
+  });
+  looked.length = 0;
+
+  try {
+    botGuilds.started([guildId]);
+
+    expect(await discordProvider.personHeard({ account, line: line("7201", quiet, "889") }, service)).toEqual({ handed: true });
+    expect(looked).toEqual([]);
+
+    // A guild the bot account left: even a channel it was shown before is read through the person's account.
+    botGuilds.left(guildId);
+    expect(await discordProvider.personHeard({ account, line: line("7202", guildChannel, guildId) }, service)).toEqual({ handed: true });
+    expect(looked).toEqual([]);
+  } finally {
+    botGuilds.ended();
+  }
+});
+

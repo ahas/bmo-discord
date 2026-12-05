@@ -17,6 +17,7 @@
 // holds exactly — so the store numbers all three itself and the platform's ids stay strings.
 
 import { chatMachine } from "./machine";
+import { botGuilds } from "./bot_guilds";
 import { discordPolicy, discordWords, fillMarks, senderName } from "./settings";
 import { markOf } from "./avatar";
 import { channelName, channelOf, directRecipient, editMessage, pin, react, sendFile, sendImage, sendMessage, sendSticker, typing } from "./api";
@@ -572,17 +573,18 @@ async function roomTitle(channelId: string): Promise<string | null> {
 const sightKeptMs = 10 * 60 * 1000;
 const botSight = new Map<string, { sees: boolean; at: number }>();
 
-// Whether the bot account reads a guild channel itself: its socket heard the room, or Discord shows the bot the
-// channel. A channel the bot reads is its socket's, and a person's account reads only the rest (docs/people.md,
+// Whether the bot account reads a guild channel itself. A guild its socket says it is not in settles it with no
+// call; a channel of a guild it is in, or of one not known yet, is the bot's where Discord shows it the channel.
+// A channel the bot reads is its socket's, and a person's account reads only the rest (docs/people.md,
 // 「Reading」). With no bot account, it reads none.
-async function botReads(archive: Store, chatId: number, channelId: string): Promise<boolean> {
-  if (await roomVoice(archive, chatId) !== null) {
-    return true;
-  }
-
+async function botReads(channelId: string, guildId: string | null): Promise<boolean> {
   const discord = discordConfig();
 
   if (discord === null) {
+    return false;
+  }
+
+  if (guildId !== null && botGuilds.holds(guildId) === false) {
     return false;
   }
 
@@ -611,7 +613,7 @@ async function botReads(archive: Store, chatId: number, channelId: string): Prom
 async function personChannelRoomOf(archive: Store, chatId: number, channelId: string): Promise<ProviderRoom | null> {
   const marked = await archive.chats().personChannelRoom(discordKey, chatId);
 
-  if (marked === null || await roomVoice(archive, chatId) !== null) {
+  if (marked === null || await botReads(channelId, await archive.chats().roomGuild(discordKey, chatId))) {
     return null;
   }
 
@@ -638,7 +640,7 @@ async function personGuildHeard(
   const title = line.title ?? "";
   const chatId = await archive.providerNumbers().providerChatId(discordKey, message.channelId, title);
 
-  if (await botReads(archive, chatId, message.channelId)) {
+  if (await botReads(message.channelId, message.guildId)) {
     return { handed: false };
   }
 
@@ -775,6 +777,10 @@ export const discordProvider: DiscordProvider = {
         socketRuns = true;
         acceptBotToken();
 
+        if (guildIds !== null) {
+          botGuilds.started(guildIds);
+        }
+
         if (guildIds !== null && sessionPresence) {
           book.started(guildIds);
         }
@@ -799,10 +805,13 @@ export const discordProvider: DiscordProvider = {
         }
       },
       guild: (guild) => {
+        botGuilds.joined(guild.guildId);
+
         if (sessionPresence) {
           book.guild(guild);
         }
       },
+      guildLeft: (guildId) => botGuilds.left(guildId),
     });
     // A grant newly found opens the socket again, so its next identify asks for the presence intent.
     stopCheckingPresence = keepCheckingPresence(account, () => socket?.renew());
@@ -816,6 +825,7 @@ export const discordProvider: DiscordProvider = {
     stopCheckingPresence?.();
     stopCheckingPresence = null;
     socketRuns = false;
+    botGuilds.ended();
   },
 
   // What the bot account's socket hears beside messages: typing while it runs, and presence while it runs on a
@@ -959,7 +969,7 @@ export const discordProvider: DiscordProvider = {
     for (const room of rooms) {
       if (room.guild !== null) {
         const roomId = await archive.providerNumbers().providerChatId(discordKey, room.channel, room.title);
-        const reads = await botReads(archive, roomId, room.channel);
+        const reads = await botReads(room.channel, room.guild);
 
         await archive.chats().setRoomGuild(discordKey, roomId, room.guild);
 

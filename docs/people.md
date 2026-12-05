@@ -203,8 +203,9 @@ flowchart LR
   the service passes to the receiving side). A one-to-one's room is numbered under `person:<account>:<channel>`,
   private to the other party and titled by their name. A guild channel's room is the channel's own, numbered
   under its bare id as the bot's socket numbers it, titled by the channel's name, with the account's number as
-  its identity. A guild channel the bot account reads itself (its socket heard the room, or Discord shows the
-  bot the channel, asked once every ten minutes) is the bot's socket's, and the line is left. A line handed
+  its identity. A guild channel the bot account reads itself (it is in the channel's guild as its own socket
+  last said, and Discord shows it the channel, asked once every ten minutes; a guild the socket says it is not
+  in settles it with no call) is the bot's socket's, and the line is left. A line handed
   before is handed once. A line the gateway took is let go with the next pump, so a line is lost to neither a
   failed hand-over nor a restart.
 - **History before the resident started is not walked.**
@@ -212,7 +213,7 @@ flowchart LR
   `rooms` answers `rooms.json` as the resident last wrote it, failing with the policy's `rooms_unknown` before it
   first connected, and the gateway numbers each room (`POST /person-rooms`). A guild channel the bot does not
   read is answered in the person's voices alone with no identity, and the gateway's own send route refuses it;
-  one the bot reads is answered with every voice the room has. The deployment's own account lists no rooms.
+  one the bot reads is answered as the room itself is answered. The deployment's own account lists no rooms.
   A room added from the list is what the receiving side marks `read`, which is what puts its channel in the
   pumps.
 
