@@ -69,7 +69,8 @@ Every hand-over goes through bmo-chat's receiver link to `BMO_DISCORD_RECEIVER_U
 
 | Route | What is handed over |
 |---|---|
-| `PUT /rooms/{roomId}/messages/{messageId}` | a message a room said (`live`), a message already handed over and changed (`edit`), and the agent's own words read back down a socket (`live`) |
+| `PUT /rooms/{roomId}/messages/{messageId}` | a message a room said (`live`), a message already handed over and changed (`edit`), and the agent's own words read back down a socket (`live`); a line a person's own account read goes through that account (`hand_over_through`, the protocol's `accountId`) |
+| `GET /accounts` | asked, not handed over: the accounts on `discord` the receiving side asks to be read, page after page, of which those on a node are read (`docs/people.md`, 「Reading」) |
 | `POST /typing-marks` | a person writing in a room the receiving side listens to, as a `TypingMark` with a ten-second `lastsMs` |
 | `POST /presence-changes` | whether people who stand in a room the receiving side listens to are reachable, as a `PresenceChange`, `whole` on becoming ready |
 
@@ -117,12 +118,13 @@ one. A failure is answered with the protocol's error shape.
 | `POST /people` | `users`, `numbers` | `people`, each `user` and `number`: the number of each account named, given on first sight, and the account behind each number named |
 | `POST /person-rooms` | `account`, `rooms` of `channel`, `user`, `title` | `rooms`, each `channel`, `roomId` and `privateTo`: a person's own one-to-ones numbered, or read where they stand already |
 | `POST /person-sends` | `roomId`, `message`, `voice`, `account`, `prefix` | `messageId`: the number of a message that went out through a person's account, which is marked as this provider's own, with the account it went out in and the mark it went behind |
+| `POST /person-heard` | `account`, `line` (one line a person's resident read: `name`, `kind`, `message`, `account`, `recipients`) | `handed`: the line numbered into the person's one-to-one and handed over through the account, false where it was the road's own send read back |
 
 ### The service's routes, called by the gateway
 
 | Route | Body | Answer |
 |---|---|---|
-| `PUT /rooms/{roomId}/messages/{messageId}` | the protocol's `HandedMessage` | the message as the receiving side holds it, 201 or 200; the receiving side's failure in the error shape |
+| `PUT /rooms/{roomId}/messages/{messageId}` | the protocol's `HandedMessage`; query `accountId` (optional), the person's account a line read through it is handed over through | the message as the receiving side holds it, 201 or 200; the receiving side's failure in the error shape |
 | `POST /typing-marks` | the protocol's `TypingMark` | 204 once told, or passed over where the receiving side does not listen to the room; the receiving side's failure in the error shape |
 | `POST /presence-changes` | a `PresenceInRooms`: `via`, `whole`, and `people`, each the protocol's `PersonPresence` beside `roomIds`, the rooms the person stands in | 204 once the people who stand in a room the receiving side listens to are told; the receiving side's failure in the error shape |
 
@@ -172,7 +174,7 @@ none of them holds the bot account and the owner's account alone:
 |---|---|---|
 | `BMO_DISCORD_NODE_URL` | service | the node service's base address, which every person call is run through |
 | `BMO_DISCORD_NODE_TOKEN_FILE` | service | the file this provider's caller token stands in, read again for every call on the node service |
-| `BMO_DISCORD_PEOPLE_SECRETS` | service | the folder the people's own secret space stands under: one person's token is `users/<account>/discord-sign-in` within it |
+| `BMO_DISCORD_PEOPLE_SECRETS` | service | the folder the people's own secret space stands under: one person's sign-in (a login and password, or a token) is `users/<account>/discord-sign-in` within it |
 | `BMO_DISCORD_PERSON_DIR` | service | the folder the release's node programs stand in; its own `person/` beside `bin/` where unset |
 
 The caller token is the node service's to be given: it is registered there as a caller with `personal_nodes`, and

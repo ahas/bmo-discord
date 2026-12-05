@@ -84,9 +84,12 @@ export class Service {
     }
   }
 
-  // One message handed over, answered as the receiving side holds it after it.
-  async handOver(roomId: number, messageId: number, message: HandedMessage): Promise<HandedMessage> {
-    return JSON.parse(await this.offered("PUT", `/rooms/${roomId}/messages/${messageId}`, message)) as HandedMessage;
+  // One message handed over, answered as the receiving side holds it after it; a line read through a person's
+  // own account names that account.
+  async handOver(roomId: number, messageId: number, message: HandedMessage, accountId: number | null = null): Promise<HandedMessage> {
+    const through = accountId === null ? "" : `?accountId=${accountId}`;
+
+    return JSON.parse(await this.offered("PUT", `/rooms/${roomId}/messages/${messageId}${through}`, message)) as HandedMessage;
   }
 
   // One typing mark, offered once: a mark offered late tells one that has already ended.

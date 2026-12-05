@@ -60,6 +60,8 @@ pub struct People {
   pub program_dir: Option<PathBuf>,
   /// The REST address every person call goes to.
   pub api: String,
+  /// The socket address a person's account is read on.
+  pub socket: String,
   /// The client name every person call is made as.
   pub client: String,
 }
@@ -74,6 +76,7 @@ impl People {
       secrets: PathBuf::from(given("BMO_DISCORD_PEOPLE_SECRETS")?),
       program_dir: given("BMO_DISCORD_PERSON_DIR").map(PathBuf::from),
       api: given("BMO_DISCORD_API_URL").unwrap_or_else(|| POLICY.people.api_url.clone()),
+      socket: given("BMO_DISCORD_PERSON_SOCKET_URL").unwrap_or_else(|| POLICY.people.socket_url.clone()),
       client: given("BMO_DISCORD_CLIENT_NAME").unwrap_or_else(|| POLICY.people.client.clone()),
     })
   }

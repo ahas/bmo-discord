@@ -65,6 +65,8 @@ struct Node {
   file: Mutex<Option<Vec<u8>>>,
   /// Where the node says its program folder is.
   folder: &'static str,
+  /// Told each time the program is run with a call.
+  ran: tokio::sync::Notify,
 }
 
 impl Node {
@@ -75,6 +77,7 @@ impl Node {
       standing: Mutex::new(String::new()),
       file: Mutex::new(None),
       folder: "/home/tester/.local/share/bmo-discord",
+      ran: tokio::sync::Notify::new(),
     })
   }
 
@@ -105,7 +108,7 @@ impl Node {
         "/nodes/{node}/runs",
         post(|State(node): State<Arc<Self>>, Json(body): Json<Value>| async move {
           let command = body.get("command").and_then(Value::as_str).unwrap_or_default().to_owned();
-          let env = body
+          let env: BTreeMap<String, String> = body
             .get("env")
             .and_then(Value::as_object)
             .map(|held| {
@@ -125,12 +128,23 @@ impl Node {
           } else if command.contains("chmod") || cut {
             String::new()
           } else {
-            let answer = node.answers.lock().expect("the answers are readable").remove(0);
+            let mut answers = node.answers.lock().expect("the answers are readable");
+            let answer = if answers.is_empty() {
+              PersonAnswer::Failed {
+                reason: "the script is done".to_owned(),
+              }
+            } else {
+              answers.remove(0)
+            };
 
             printed(&answer)
           };
 
+          let program = env.contains_key(CALL_VARIABLE);
           node.asked.lock().expect("the record is readable").runs.push((command, env));
+          if program {
+            node.ran.notify_one();
+          }
           Json(json!({ "exitCode": 0, "stdout": stdout, "stderr": "", "stdoutCut": cut }))
         }),
       )
@@ -167,6 +181,8 @@ impl Node {
 /// What the gateway was asked over the person road's routes, and what it answers each time.
 struct Seam {
   asked: Mutex<Vec<(String, Value)>>,
+  /// Told each time a line read through a person's account reaches the gateway.
+  heard: tokio::sync::Notify,
   channel: Mutex<Value>,
   people: Mutex<Vec<Value>>,
   rooms: Mutex<Vec<Value>>,
@@ -176,6 +192,7 @@ impl Seam {
   fn new() -> Arc<Self> {
     Arc::new(Self {
       asked: Mutex::new(Vec::new()),
+      heard: tokio::sync::Notify::new(),
       channel: Mutex::new(json!({ "channelId": CHANNEL, "personAccount": null, "messageId": null })),
       people: Mutex::new(Vec::new()),
       rooms: Mutex::new(Vec::new()),
@@ -213,6 +230,7 @@ impl Seam {
     let people = self.clone();
     let rooms = self.clone();
     let sends = self.clone();
+    let heard = self.clone();
 
     Router::new()
       .route(
@@ -252,6 +270,17 @@ impl Seam {
           async move {
             seam.note("sends", body);
             Json(json!({ "messageId": NUMBERED }))
+          }
+        }),
+      )
+      .route(
+        "/person-heard",
+        post(move |Json(body): Json<Value>| {
+          let seam = heard.clone();
+          async move {
+            seam.note("heard", body);
+            seam.heard.notify_one();
+            Json(json!({ "handed": true }))
           }
         }),
       )
@@ -342,7 +371,11 @@ async fn words_go_to_the_node_the_account_names_with_the_token_read_for_them() {
     "the program is run from the folder it stands in, not {command}"
   );
   let call = carried(&env);
-  assert_eq!(call.token, "a-token-for-tests", "the person's own token is what opens the account");
+  assert_eq!(
+    call.sign_in.token.as_deref(),
+    Some("a-token-for-tests"),
+    "the person's own token is what opens the account"
+  );
   assert_eq!(call.api, "http://127.0.0.1:9", "the run calls the address the deployment names");
   assert_eq!(call.client, "test-road");
   assert_eq!(
@@ -523,7 +556,7 @@ async fn a_road_that_stands_on_no_settings_refuses_a_person_call() {
 }
 
 #[tokio::test]
-async fn a_secret_that_cannot_be_read_or_names_no_token_is_refused_without_a_call() {
+async fn a_secret_that_cannot_be_read_or_names_no_login_is_refused_without_a_call() {
   let holding = Road::new("no-secret", None, b"program");
   let (provider, node, _seam) = road(vec![], &holding).await;
 
@@ -550,7 +583,7 @@ async fn a_secret_that_cannot_be_read_or_names_no_token_is_refused_without_a_cal
       .people
       .sign_in_missing
       .replace("{account}", &PERSON.to_string())
-      .replace("{field}", &POLICY.people.token_field)
+      .replace("{field}", &POLICY.people.email_field)
   );
 }
 
@@ -840,4 +873,186 @@ async fn the_deployment_never_starts_a_conversation_in_its_own_account() {
       detail: POLICY.own_start.clone(),
     })
   );
+}
+
+/// A receiving side that asks one account on a node to be read, and keeps the account each hand-over named.
+#[derive(Default)]
+struct Reader {
+  through: Mutex<Vec<Option<i64>>>,
+}
+
+#[async_trait::async_trait]
+impl bmo_chat::ChatReceiver for Reader {
+  async fn hand_over(
+    &self,
+    _: i64,
+    _: i64,
+    message: bmo_chat::HandedMessage,
+  ) -> Result<bmo_chat::HeldMessage, ChatFailure> {
+    self.through.lock().expect("the record is readable").push(None);
+    Ok(bmo_chat::HeldMessage {
+      created: true,
+      message,
+    })
+  }
+
+  async fn hand_over_through(
+    &self,
+    _: i64,
+    _: i64,
+    account: i64,
+    message: bmo_chat::HandedMessage,
+  ) -> Result<bmo_chat::HeldMessage, ChatFailure> {
+    self.through.lock().expect("the record is readable").push(Some(account));
+    Ok(bmo_chat::HeldMessage {
+      created: true,
+      message,
+    })
+  }
+
+  async fn gathered(
+    &self,
+    _: i64,
+    _: i64,
+    _: bmo_chat::GatheredPatch,
+  ) -> Result<bmo_chat::HandedMessage, ChatFailure> {
+    Err("not asked here".into())
+  }
+
+  async fn avatars_changed(&self, _: bmo_chat::AvatarChange) -> Result<(), ChatFailure> {
+    Err("not asked here".into())
+  }
+
+  async fn reactions_changed(&self, _: bmo_chat::ReactionChange) -> Result<(), ChatFailure> {
+    Err("not asked here".into())
+  }
+
+  async fn deleted(&self, _: bmo_chat::Deletion) -> Result<(), ChatFailure> {
+    Err("not asked here".into())
+  }
+
+  async fn room(
+    &self,
+    _: i64,
+    _: bmo_chat::RoomQuery,
+  ) -> Result<Option<bmo_chat::ReceiverRoom>, ChatFailure> {
+    Ok(None)
+  }
+
+  async fn rooms(
+    &self,
+    _: bmo_chat::RoomsQuery,
+  ) -> Result<bmo_chat::Page<bmo_chat::ReceiverRoom>, ChatFailure> {
+    Err("not asked here".into())
+  }
+
+  async fn accounts(
+    &self,
+    _: bmo_chat::AccountsQuery,
+  ) -> Result<bmo_chat::Page<bmo_chat::ReceiverAccount>, ChatFailure> {
+    let account: bmo_chat::ReceiverAccount =
+      serde_json::from_value(json!({ "accountId": PERSON, "mode": "node", "node": NODE }))
+        .expect("an account reads from the protocol's shape");
+    Ok(bmo_chat::Page::whole(vec![account]))
+  }
+}
+
+/// One line as the resident lays it.
+fn heard_line(name: &str) -> bmo_discord::person_call::HeardLine {
+  bmo_discord::person_call::HeardLine {
+    name: name.to_owned(),
+    kind: bmo_discord::person_call::HeardKind::Created,
+    message: json!({ "id": "55", "channel_id": CHANNEL, "content": "hello", "author": { "id": "333" } }),
+    account: "2233".to_owned(),
+    recipients: vec![json!({ "id": "333", "global_name": "A Friend" })],
+  }
+}
+
+#[tokio::test]
+async fn an_account_on_a_node_is_read_and_its_lines_go_to_the_gateway_then_are_let_go() {
+  let holding = Road::new("reading", Some("a-token-for-tests"), b"program");
+  let (provider, node, seam) = road(
+    vec![
+      PersonAnswer::Done {
+        done: Done::Heard {
+          lines: vec![heard_line("0001-a.json")],
+          connected: true,
+          reason: None,
+          user: Some("2233".to_owned()),
+        },
+      },
+      PersonAnswer::Done {
+        done: Done::Heard {
+          lines: vec![],
+          connected: true,
+          reason: None,
+          user: Some("2233".to_owned()),
+        },
+      },
+    ],
+    &holding,
+  )
+  .await;
+
+  provider.start(Arc::new(Reader::default())).await.expect("the provider starts");
+  let within = std::time::Duration::from_secs(10);
+  tokio::time::timeout(within, seam.heard.notified())
+    .await
+    .expect("the line reached the gateway");
+  let runs = || node.asked().runs.iter().filter(|(_, env)| env.contains_key(CALL_VARIABLE)).count();
+  while runs() < 2 {
+    tokio::time::timeout(within, node.ran.notified()).await.expect("the next pump ran");
+  }
+  provider.stop().await;
+
+  assert_eq!(
+    seam.body("heard"),
+    Some(
+      json!({ "account": PERSON, "line": serde_json::to_value(heard_line("0001-a.json")).expect("a line is JSON") })
+    )
+  );
+  let calls: Vec<PersonAct> = node
+    .asked()
+    .runs
+    .iter()
+    .filter(|(_, env)| env.contains_key(CALL_VARIABLE))
+    .map(|(_, env)| carried(env).act)
+    .collect();
+  assert_eq!(calls[0], PersonAct::Pump { taken: vec![] });
+  assert_eq!(
+    calls[1],
+    PersonAct::Pump {
+      taken: vec!["0001-a.json".to_owned()]
+    },
+    "the line the gateway took is let go with the next pump"
+  );
+}
+
+#[tokio::test]
+async fn a_hand_over_read_through_a_person_s_account_names_it() {
+  let reader = Arc::new(Reader::default());
+  let routes = bmo_discord::routes::service(
+    Arc::new(crate::stand_in::provider(true, 9)),
+    reader.clone(),
+    crate::stand_in::ROUTE_TOKEN,
+  );
+  let port = gateway(routes).await;
+  let message = json!({
+    "origin": "live", "senderId": 5, "senderName": "tester", "sentAt": 1, "text": "hello",
+    "via": "discord", "mode": "human-reader", "context": {}, "room": {}, "files": [], "gathering": false,
+  });
+
+  for query in ["?accountId=7", ""] {
+    let status = reqwest::Client::new()
+      .put(format!("http://127.0.0.1:{port}/rooms/{ROOM}/messages/3{query}"))
+      .bearer_auth(crate::stand_in::ROUTE_TOKEN)
+      .json(&message)
+      .send()
+      .await
+      .expect("the service answers")
+      .status();
+    assert_eq!(status.as_u16(), 201);
+  }
+
+  assert_eq!(*reader.through.lock().expect("the record is readable"), vec![Some(PERSON), None]);
 }

@@ -12,7 +12,8 @@ use serde::de::DeserializeOwned;
 
 use crate::hearing::Hearing;
 use crate::people::{
-  PeopleAnswer, PeopleAsk, PersonRoomsAnswer, PersonRoomsAsk, PersonSend, PersonSendAnswer, RoomChannel,
+  PeopleAnswer, PeopleAsk, PersonHeard, PersonHeardAnswer, PersonRoomsAnswer, PersonRoomsAsk, PersonSend,
+  PersonSendAnswer, RoomChannel,
 };
 
 /// The gateway at its loopback port, behind the route token.
@@ -164,5 +165,11 @@ impl Gateway {
   /// under.
   pub async fn person_send(&self, body: &PersonSend) -> Result<PersonSendAnswer, GatewayFailure> {
     self.call(Method::POST, "/person-sends", Some(body)).await
+  }
+
+  /// A line read through a person's own account: its room and its writer numbered, and the line handed over
+  /// naming the account, unless it is one this provider sent or one handed over before.
+  pub async fn person_heard(&self, body: &PersonHeard) -> Result<PersonHeardAnswer, GatewayFailure> {
+    self.call(Method::POST, "/person-heard", Some(body)).await
   }
 }

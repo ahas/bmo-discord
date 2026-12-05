@@ -1,7 +1,8 @@
 //! The person road (docs/people.md): a call on a person's own account, made on the node their messenger account
-//! names by the program the service carries there. The person's own token is read from their secret space for
-//! each call and handed to the run, never kept; one run goes at a time for an account, and a write waits its
-//! turn in that account's pace.
+//! names by the program the service carries there. The person's own sign-in is read from their secret space for
+//! each call and handed to the run, never kept here; one call goes at a time for an account, and a write waits its
+//! turn in that account's pace. A pump of what the account's resident read goes beside the calls, never waiting
+//! on them.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -18,7 +19,7 @@ use sha2::{Digest, Sha256};
 use crate::config::People;
 use crate::env_file::env_file_value;
 use crate::pace::Pace;
-use crate::person_call::{CALL_VARIABLE, FOLDER_VARIABLE, PersonAct, PersonAnswer, PersonCall};
+use crate::person_call::{CALL_VARIABLE, FOLDER_VARIABLE, PersonAct, PersonAnswer, PersonCall, SignIn};
 use crate::policy::{POLICY, fill};
 
 /// What a run on a node came to: how it ended, and what it printed.
@@ -283,6 +284,7 @@ pub struct PersonRoad {
   secrets: PathBuf,
   programs: PathBuf,
   api: String,
+  socket: String,
   client: String,
   /// One lock and one pace per account, so an account's writes go one at a time and none too soon.
   accounts: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<Pace>>>>,
@@ -302,6 +304,7 @@ impl PersonRoad {
       secrets,
       programs,
       api,
+      socket: POLICY.people.socket_url.clone(),
       client,
       accounts: Mutex::new(HashMap::new()),
       carried: Mutex::new(HashMap::new()),
@@ -318,11 +321,20 @@ impl PersonRoad {
       people.api.clone(),
       people.client.clone(),
     )
+    .with_socket(&people.socket)
   }
 
-  /// The person's own token, read from their secret space. Why it cannot be read, or is not named, is the
-  /// refusal the call answers with, and nothing is asked of Discord (docs/people.md, 「The credential」).
-  pub fn token(&self, account: i64) -> Result<String, String> {
+  /// The road reading accounts on the socket at `socket` in place of Discord's own.
+  pub fn with_socket(mut self, socket: &str) -> Self {
+    socket.clone_into(&mut self.socket);
+    self
+  }
+
+  /// The person's own sign-in, read from their secret space: their login account and password, the code Discord
+  /// last asked for, or a token they set themselves. Why it cannot be read, or names neither a login and password
+  /// nor a token, is the refusal the call answers with, and nothing is asked of Discord (docs/people.md, 「The
+  /// credential」).
+  pub fn sign_in(&self, account: i64) -> Result<SignIn, String> {
     let account = account.to_string();
     let path = self.secrets.join("users").join(&account).join(&POLICY.people.secret);
     let text = std::fs::read_to_string(&path).map_err(|why| {
@@ -331,51 +343,113 @@ impl PersonRoad {
         &[("account", &account), ("why", &why.kind().to_string())],
       )
     })?;
+    let field = |name: &str| env_file_value(&text, name).filter(|value| !value.is_empty());
+    let sign_in = SignIn {
+      email: field(&POLICY.people.email_field),
+      password: field(&POLICY.people.password_field),
+      code: field(&POLICY.people.code_field),
+      token: field(&POLICY.people.token_field),
+    };
 
-    env_file_value(&text, &POLICY.people.token_field).ok_or_else(|| {
-      fill(
-        &POLICY.people.sign_in_missing,
-        &[("account", &account), ("field", &POLICY.people.token_field)],
-      )
-    })
+    if sign_in.token.is_some() {
+      return Ok(sign_in);
+    }
+
+    let missing = if sign_in.email.is_none() {
+      Some(&POLICY.people.email_field)
+    } else if sign_in.password.is_none() {
+      Some(&POLICY.people.password_field)
+    } else {
+      None
+    };
+
+    match missing {
+      Some(field) => Err(fill(&POLICY.people.sign_in_missing, &[("account", &account), ("field", field)])),
+      None => Ok(sign_in),
+    }
+  }
+
+  /// The node a messenger account names, or the refusal of one that names none: the node is never stood in for.
+  fn node_of(messenger: &ChatMessengerAccount) -> Result<String, PersonAnswer> {
+    match (messenger.mode, messenger.node.as_deref()) {
+      (ChatAccountWay::Node, Some(node)) if !node.trim().is_empty() => Ok(node.to_owned()),
+      _ => Err(PersonAnswer::Refused {
+        reason: POLICY.people.person_node.clone(),
+      }),
+    }
+  }
+
+  /// The call a run is handed for an act on an account.
+  fn call_of(&self, act: PersonAct, sign_in: SignIn) -> PersonCall {
+    PersonCall {
+      act,
+      sign_in,
+      api: self.api.clone(),
+      socket: self.socket.clone(),
+      client: self.client.clone(),
+    }
+  }
+
+  /// One pump of what the account's resident read, on the node its messenger account names, letting go of the
+  /// lines `taken` names: it waits on no call of the account's, as a call waits on no pump.
+  pub async fn pump(
+    &self,
+    account: i64,
+    messenger: &ChatMessengerAccount,
+    taken: Vec<String>,
+  ) -> PersonAnswer {
+    let node = match Self::node_of(messenger) {
+      Ok(node) => node,
+      Err(refused) => return refused,
+    };
+    let sign_in = match self.sign_in(account) {
+      Ok(sign_in) => sign_in,
+      Err(reason) => return PersonAnswer::Refused { reason },
+    };
+    let call = self.call_of(PersonAct::Pump { taken }, sign_in);
+
+    self.answered_on(&node, account, &call).await
+  }
+
+  /// The account's resident on `node` told to stand down; no sign-in is read for it.
+  pub async fn stop(&self, account: i64, node: &str) -> PersonAnswer {
+    let call = self.call_of(PersonAct::Stop, SignIn::default());
+
+    self.answered_on(node, account, &call).await
+  }
+
+  /// A run's answer, or the failure of a node that could not run it.
+  async fn answered_on(&self, node: &str, account: i64, call: &PersonCall) -> PersonAnswer {
+    match self.run_on(node, account, call).await {
+      Ok(answer) => answer,
+      Err(why) => PersonAnswer::Failed {
+        reason: fill(&POLICY.people.node_failed, &[("node", node), ("why", &why)]),
+      },
+    }
   }
 
   /// One call on a person's own account, through the messenger account they set: the act done on the node it
   /// names, or why it was not. The node is never stood in for, and an account names one or the call is refused
   /// before anything is read or run.
   pub async fn call(&self, account: i64, messenger: &ChatMessengerAccount, act: PersonAct) -> PersonAnswer {
-    let node = match (messenger.mode, messenger.node.as_deref()) {
-      (ChatAccountWay::Node, Some(node)) if !node.trim().is_empty() => node.to_owned(),
-      _ => {
-        return PersonAnswer::Refused {
-          reason: POLICY.people.person_node.clone(),
-        };
-      }
+    let node = match Self::node_of(messenger) {
+      Ok(node) => node,
+      Err(refused) => return refused,
     };
-    let token = match self.token(account) {
-      Ok(token) => token,
+    let sign_in = match self.sign_in(account) {
+      Ok(sign_in) => sign_in,
       Err(reason) => return PersonAnswer::Refused { reason },
     };
     let writes = act.writes();
     let pace = self.pace_of(account);
     let mut pace = pace.lock().await;
-    let call = PersonCall {
-      act,
-      token,
-      api: self.api.clone(),
-      client: self.client.clone(),
-    };
+    let call = self.call_of(act, sign_in);
 
     if writes {
       pace.wait_turn().await;
     }
 
-    let answer = match self.run_on(&node, account, &call).await {
-      Ok(answer) => answer,
-      Err(why) => PersonAnswer::Failed {
-        reason: fill(&POLICY.people.node_failed, &[("node", &node), ("why", &why)]),
-      },
-    };
+    let answer = self.answered_on(&node, account, &call).await;
 
     if writes {
       pace.write_ended(tokio::time::Instant::now());

@@ -8,6 +8,8 @@ pub mod hearing;
 pub mod pace;
 pub mod people;
 pub mod person_call;
+pub mod person_reading;
+pub mod person_resident;
 pub mod person_road;
 pub mod person_run;
 pub mod policy;

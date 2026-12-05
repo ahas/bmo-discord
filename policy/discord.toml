@@ -56,8 +56,13 @@ writing = "This room reads markdown itself: bold, italic, strikethrough, spoiler
 # The person road (docs/people.md): the credential a person sets for their own account, the program carried to
 # their node, the pace one account's writes keep, and what a call that cannot go answers.
 [people]
-# The secret in the person's own secret space their token stands in, and the field of it the road reads.
+# The secret in the person's own secret space their sign-in stands in, and its fields: the login account (the
+# e-mail address or telephone number the account signs in with), its password, the code Discord asks for where
+# the account has two-factor sign-in or signs in from a new place, and a token a person sets in their place.
 secret = "discord-sign-in"
+email_field = "email"
+password_field = "password"
+code_field = "code"
 token_field = "token"
 # The mark a room's native id carries where it is one person's own one-to-one: the mark, the account, a colon,
 # then the channel.
@@ -72,6 +77,32 @@ answer_file = "answer.json"
 # The REST address a person's calls go to where `BMO_DISCORD_API_URL` names none, and the client name they are
 # made as where `BMO_DISCORD_CLIENT_NAME` names none.
 api_url = "https://discord.com/api/v10"
+# The socket a person's account is read on where `BMO_DISCORD_PERSON_SOCKET_URL` names none.
+socket_url = "wss://gateway.discord.gg/?v=10&encoding=json"
+# The files of an account's folder on the node: the session a sign-in keeps, the sign-in held up until it
+# changes, the resident's own state, the stamp of the last pump, the word to stand down, and the lines read.
+session_file = "session.json"
+held_file = "held.json"
+resident_file = "resident.json"
+pumped_file = "pumped"
+stop_file = "stop"
+heard_folder = "heard"
+# How the program starts the account's resident so it outlives the run: a transient user unit on Linux, and a
+# process WMI creates on Windows, outside the run's job. {program}, {folder} and {account} are filled in.
+resident_linux = ["systemd-run", "--user", "--unit=bmo-discord-{account}", "--collect", "--quiet", "--property=KillMode=mixed", "--property=TimeoutStopSec=15", "{program}", "resident", "{folder}"]
+resident_linux_fallback = ["setsid", "-f", "{program}", "resident", "{folder}"]
+resident_powershell = "$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '\"{program}\" resident \"{folder}\"'; CurrentDirectory = '{folder}'; ProcessStartupInformation = $s }; if ($r.ReturnValue -ne 0) { Write-Error \"Win32_Process Create answered $($r.ReturnValue)\"; exit 1 }"
+# A pump waits this long for a line and takes at most this many; a resident whose beat is older is started again.
+pump_wait_seconds = 20
+pump_lines = 100
+beat_stale_seconds = 60
+# The resident writes its beat this often, and stands down after this long with no pump.
+beat_every_seconds = 15
+unpumped_seconds = 600
+# The service asks which accounts to read this often, and pauses after a failed pump from the first to the last.
+accounts_every_seconds = 60
+pump_retry_first_seconds = 2
+pump_retry_last_seconds = 60
 client = "bmo-discord"
 # The pace of one account: no write begins sooner than this after that account's last ended, and no more than
 # this many of them run in a rolling minute.
@@ -82,8 +113,17 @@ person_node = "Discord reads a person's own account through a node of theirs: se
 person_road = "Discord holds its own account alone: no person road stands until its node settings are set."
 person_verb = "A person's own Discord account sends words alone."
 person_room = "Room {room} is a person's own one-to-one and takes sends through that person's messenger account alone."
-sign_in_unreadable = "The Discord sign-in of account {account} could not be read ({why}); set the account's token in the messenger account."
-sign_in_missing = "The Discord sign-in of account {account} names no {field}; set the account's token in the messenger account."
+sign_in_unreadable = "The Discord sign-in of account {account} could not be read ({why}); set the account's login and password in the messenger account."
+sign_in_missing = "The Discord sign-in of account {account} names no {field}; set the account's login and password in the messenger account."
+code_sent = "Discord sent a sign-in code to the account's phone ({phone}); type it into the code field of the messenger account."
+code_needed = "Discord asks for the code the account's authenticator app shows; type it into the code field of the messenger account."
+code_wrong = "Discord refused the sign-in code: {said}; type the code Discord sends next into the messenger account."
+login_wrong = "Discord refused the login or the password: {said}; set them again in the messenger account."
+new_place = "Discord asks the account to approve a sign-in from a new place: approve it in the mail Discord sent, and the next call signs in."
+captcha = "Discord asked for a captcha before it signs this account in, which no program answers: {said}; it is tried again in an hour."
+held = "The Discord sign-in of this account is held: {reason} It is tried again once the sign-in changes or the wait ends."
+resident_failed = "The Discord reader could not be started on the node: {why}"
+no_session = "The account holds no Discord session on this node yet; it signs in with the next call."
 node_failed = "The Discord program could not run on node {node}: {why}"
 no_answer = "The Discord program on node {node} ended without an answer (exit {exit}): {said}"
 token_refused = "Discord will not take this account's token, or will not let it write here ({status}): {said}"

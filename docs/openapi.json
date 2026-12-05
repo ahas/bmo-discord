@@ -321,6 +321,70 @@
         "required": [
           "messageId"
         ]
+      },
+      "HeardLine": {
+        "type": "object",
+        "description": "One line the resident on a person's node read on the account's socket: the name it is kept under until the service lets it go, whether it was said or changed, the message as Discord's socket gave it, the Discord account the resident reads as, and the people the channel is with.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "created",
+              "edited"
+            ]
+          },
+          "message": {
+            "type": "object"
+          },
+          "account": {
+            "type": "string"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "message",
+          "account",
+          "recipients"
+        ]
+      },
+      "PersonHeard": {
+        "type": "object",
+        "description": "A line read through a person's own Discord account: the account number the receiving side knows it by, and the line.",
+        "properties": {
+          "account": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "line": {
+            "$ref": "#/components/schemas/HeardLine"
+          }
+        },
+        "required": [
+          "account",
+          "line"
+        ]
+      },
+      "PersonHeardAnswer": {
+        "type": "object",
+        "description": "Whether the line was handed over: false where it is one this provider sent, or one handed over before.",
+        "properties": {
+          "handed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "handed"
+        ]
       }
     }
   },
@@ -643,6 +707,16 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "required": false,
+            "description": "The person's account the line was read through, where it was read through one.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "requestBody": {
@@ -943,6 +1017,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PersonSendAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The error shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../../base/chat/docs/openapi/provider.json#/components/schemas/WireError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/person-heard": {
+      "post": {
+        "operationId": "personHeard",
+        "summary": "A line read through a person's own account",
+        "x-call": {
+          "language": "rust",
+          "name": "personHeard",
+          "answer": "PersonHeardAnswer",
+          "request": "PersonHeard"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonHeard"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the line was handed over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonHeardAnswer"
                 }
               }
             }

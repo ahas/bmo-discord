@@ -84,6 +84,7 @@ impl Road {
       secrets: self.secrets.clone(),
       program_dir: Some(self.programs.clone()),
       api: api.to_owned(),
+      socket: "ws://127.0.0.1:9".to_owned(),
       client: "test-road".to_owned(),
     }
   }

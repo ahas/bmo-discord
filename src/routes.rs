@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::http::header::AUTHORIZATION;
@@ -43,12 +43,21 @@ pub fn service(provider: Arc<dyn ChatProvider>, receiver: Arc<dyn ChatReceiver>,
   inbound.merge(provider_router(provider, token))
 }
 
+/// The query of a hand-over: the person's account a line was read through, where it was read through one.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HandOverQuery {
+  #[serde(default)]
+  account_id: Option<i64>,
+}
+
 /// One message handed over, answered 201 where the receiving side did not hold it before and 200 where it
 /// did. A receiving side that answers with an error shape has that answer passed on, so `not-ready` and a
 /// refusal reach the gateway as they came.
 async fn hand_over(
   State(served): State<Arc<Served>>,
   Path((room_id, message_id)): Path<(i64, i64)>,
+  Query(through): Query<HandOverQuery>,
   headers: HeaderMap,
   body: Bytes,
 ) -> Response {
@@ -57,7 +66,12 @@ async fn hand_over(
     Err(refused) => return refused.into_response(),
   };
 
-  match served.receiver.hand_over(room_id, message_id, message).await {
+  let held = match through.account_id {
+    Some(account) => served.receiver.hand_over_through(room_id, message_id, account, message).await,
+    None => served.receiver.hand_over(room_id, message_id, message).await,
+  };
+
+  match held {
     Ok(held) => {
       let status = if held.created { StatusCode::CREATED } else { StatusCode::OK };
 

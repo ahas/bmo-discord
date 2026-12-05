@@ -177,7 +177,15 @@ async fn a_person_road_declares_the_account_ways_the_credential_and_the_two_call
   assert_eq!(provider.account_ways(), vec!["node".to_owned()]);
   let sign_in = provider.sign_in().expect("the road declares what a person's account is opened with");
   assert_eq!(sign_in.secret, POLICY.people.secret);
-  assert_eq!(sign_in.fields, vec![POLICY.people.token_field.clone()]);
+  assert_eq!(
+    sign_in.fields,
+    vec![
+      POLICY.people.email_field.clone(),
+      POLICY.people.password_field.clone(),
+      POLICY.people.code_field.clone()
+    ],
+    "a person sets the login account and password they sign in with, and the code where Discord asks one"
+  );
 
   let can = provider.can();
 

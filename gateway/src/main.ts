@@ -17,7 +17,7 @@ import { Store } from "./store";
 const version = process.env.BMO_VERSION || packageFile.version;
 
 import type { ChatSendRequest } from "./chat";
-import type { PersonRoomAsk, PersonSend } from "./provider";
+import type { HeardLine, PersonHeard, PersonRoomAsk, PersonSend } from "./provider";
 import type { KeptMessage } from "./store";
 
 const token = routeToken();
@@ -122,6 +122,38 @@ function personRoomsAskOf(body: Record<string, unknown> | null): { account: numb
   const namedRooms = roomListOf(rooms);
 
   return !isNumber(account) || namedRooms === null ? null : { account, rooms: namedRooms };
+}
+
+// A line read through a person's own account, as `POST /person-heard` takes it, or null where the body names
+// anything else.
+function personHeardOf(body: Record<string, unknown> | null): PersonHeard | null {
+  if (body === null || !isNumber(body.account)) {
+    return null;
+  }
+
+  const line = body.line;
+
+  if (typeof line !== "object" || line === null || Array.isArray(line)) {
+    return null;
+  }
+
+  const { name, kind, message, account, recipients } = line as Record<string, unknown>;
+  const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+  if (
+    typeof name !== "string"
+    || (kind !== "created" && kind !== "edited")
+    || !isRecord(message)
+    || typeof account !== "string"
+    || !Array.isArray(recipients)
+    || !recipients.every(isRecord)
+  ) {
+    return null;
+  }
+
+  const heard: HeardLine = { name, kind, message, account, recipients };
+
+  return { account: body.account, line: heard };
 }
 
 // The line that went out through a person's own account, as `POST /person-sends` takes it, or null where the
@@ -265,6 +297,16 @@ async function answer(request: Request): Promise<Response> {
     }
 
     return answered(() => discordProvider.personSend(send));
+  }
+
+  if (request.method === "POST" && path === "/person-heard") {
+    const heard = personHeardOf(await bodyOf(request));
+
+    if (heard === null) {
+      return failure(400, "bad-request", "A line heard through a person's account names the account, and the line its kind, its message, its account and its recipients.");
+    }
+
+    return answered(() => discordProvider.personHeard(heard, service));
   }
 
   return failure(404, "no-route", `No route at ${request.method} ${path}.`);

@@ -3,8 +3,8 @@
 Every person speaks on Discord in their own account, connected from their own node. The deployment's own
 account is the bot's, whose socket reads every room (`docs/discord.md`, 「The socket」), and the platform
 administrator's own account is the owner's road, which stands on the machine the service runs on — his node.
-Every other person's account is reached through the node their messenger account names, by a program the
-service carries there for each call. This document states that road; the routes and the configuration it stands
+Every person's own account, the administrator's among them, is reached through the node their messenger account
+names, by a program the service carries there: a run for each call, and a resident that reads the account. This document states that road; the routes and the configuration it stands
 on are `docs/boundary-api.md`. Discord's terms forbid automating a user account, and what that means for an
 account run here is 「Whose decision it is」.
 
@@ -14,7 +14,9 @@ flowchart LR
   S -->|reads users/account/discord-sign-in| E[the person's secret space]
   S -->|target, runs, file| N[the node service]
   N -->|hub| P[discord-person on the person's node]
-  P -->|HTTPS with the person's token| D[Discord's REST API]
+  P -->|HTTPS as the person's account| D[Discord's REST API]
+  P -->|starts| Q[the resident]
+  Q -->|socket as the person's account| D
   S -->|numbers, and the account it speaks through| G[the gateway]
 ```
 
@@ -40,9 +42,8 @@ flowchart LR
   it. Every other send kind is refused `platform` with the policy's `person_verb`: a picture, a file, a
   sticker, a reaction, a pin, an edit and the typing state. An account that is not the application's sends
   embeds and stickers only as the application's own, and a reaction or a pin carries no mark of whose it is;
-  the typing state would cost a run on the node for a mark that lapses in ten seconds. Reading a person's chats
-  as they come is not done: the protocol carries a person's messenger account only on these calls, and every
-  room is read on the bot account's socket.
+  the typing state would cost a run on the node for a mark that lapses in ten seconds. What a person's account
+  is told in its one-to-ones is read as 「Reading」 states.
 - **Nothing of the person's account is asked before it is called on.** The road confirms an account by the call
   it is made for, and never on its own: no standing check runs for every person, since that would put a call on
   Discord, and on that person's machine, for an account that may be needed once a month.
@@ -52,7 +53,7 @@ flowchart LR
 - **Discord's terms forbid automating a user account and can end the account for it**
   (`policy/discord.toml`, the words the `own-account` mode answers with). The owner's account runs on his own
   decision at his own risk (`docs/discord.md`, 「The owner's account」), and a person's account runs the same
-  way: it stands only where that person set their own token on their own node, and it is their own account that
+  way: it stands only where that person set their own sign-in on their own node, and it is their own account that
   a refusal or a sanction would fall on. No setting, no agent and no other person stands a road up on an
   account that is not theirs, and the provider holds no account nobody claimed.
 - **The person's own words are the point.** `human-reader` through a person's road is that person typing as
@@ -62,46 +63,42 @@ flowchart LR
 ## The program on the node
 
 - **One program, carried by the service.** The person's side is the repository's binary `discord-person`, built
-  for each system a node runs, Windows and Linux on x64, and kept in the release's `person/` folder. It is a
-  handful of REST calls with no service around it: it reads nothing but the values a run hands it and Discord's
-  answers, and it keeps nothing of its own.
+  for each system a node runs, Windows and Linux on x64, and kept in the release's `person/` folder.
 - **Where it stands:** a folder of its own in the node's user profile, `bmo-discord` under the local application
-  data on Windows and under `~/.local/share` on Linux, holding the program and one folder for each account the
-  node runs calls for. Each call first asks the node, by a run, where that folder is and the SHA-256 of the
-  program standing there; where it is not the one the service carries, the program is laid there through the
-  node service's file transfer, so a new release is carried on its first call. Which program a node takes is
-  read off the shell its target names: PowerShell is a Windows node, a POSIX shell a Linux one.
-- **Each call is one run** of the program through the node service's run route, for the person's account. The
-  run hands it the call in its environment as base64-encoded JSON: the act and the person's token, beside the
-  REST address to call. It does the act and ends with one line of JSON on its output, base64-encoded so no
-  console codepage can mangle a name, which it also writes to `answer.json` in the account's folder; an answer
-  the node service cut short is read back from that file by a download. The run always ends with an answer and
-  exits 0: what it could not do is in the answer.
-- **One run at a time for an account,** since two writes from one account arriving together is what a platform
-  reads as automation: the service holds a lock for each account while its run goes, and paces the writes
-  through it.
-- **Nothing stands on the node between calls.** A token is the whole credential, so there is no session file,
-  no device record and no state to hold: each run is handed the token it needs, uses it and ends. The answer
-  file is the only thing a run writes, and it is the account's own folder's.
+  data on Windows and under `~/.local/share` on Linux, holding the program and one folder for each account. Each
+  call first asks the node for that folder and the SHA-256 of the program standing there, and lays the service's
+  own through the node service's file transfer where it differs, so a new release is carried on its first call.
+  The shell a node's target names says its system.
+- **Each call is one run** of the program through the node service's run route. The run is handed the call in
+  its environment as base64-encoded JSON: the act, the person's sign-in, the REST and socket addresses, and the
+  client name. It ends with one base64 JSON line on its output, also written to `answer.json` in the account's
+  folder, read back by a download where the node cut the output short. The run always exits 0.
+- **One run at a time for an account:** the service holds a lock for each account while its run goes, and paces
+  the writes through it.
+- **What the account's folder keeps:** the session (`session.json`, the token Discord answered the sign-in with,
+  beside a digest of the sign-in it is for), a sign-in held up (`held.json`), the resident's state, the stamp of
+  the last pump, and the lines read and not yet let go (`heard/`). Nothing of it leaves the node.
 
 ## The credential
 
-- **The sign-in is the person's own token.** The provider declares `signIn` (bmo-chat's `docs/contract.md`): the
-  secret `discord-sign-in` in the person's own secret space, with the one field `token`. The console's messenger
-  account screen asks it, beside the node the account connects from, and keeps it there; the service reads the
-  secret for each call from `users/<account>/discord-sign-in` under the folder
-  `BMO_DISCORD_PEOPLE_SECRETS` names, and hands it to the run, never writing, logging or answering a value. A
-  secret that cannot be read is refused `platform` with the policy's `sign_in_unreadable`, naming the account;
-  one with no token in it is refused `sign_in_missing`, naming the field. Neither asks Discord anything.
-- **Discord has no sign-in a service can walk a person through.** Its API signs in no account by password or by
-  a code sent to the person: the account's own token is the credential its clients use, and it is what the
-  person sets. Nothing else is asked of them, and nothing is read off their machine: the service never looks at
-  what a Discord client on the node holds of its own accord.
-- **A token Discord refuses is that account's own affair.** Discord answers 401 or 403 to a token it will not
-  take, and the call fails with the policy's `token_refused` and Discord's own words; the road holds nothing,
-  because there is nothing to hold — the next call carries whatever token the person has set by then. A call
-  Discord rate-limits fails with Discord's words and the seconds it asked for, and is not retried within the
-  call.
+- **The sign-in is the person's Discord login.** The provider declares `signIn` (bmo-chat's `docs/contract.md`):
+  the secret `discord-sign-in` in the person's own secret space, with the fields `email` (the e-mail address or
+  telephone number the account signs in with), `password`, and `code`, the code Discord asks for where the
+  account has two-factor sign-in. The console's messenger account screen asks them beside the node. The service
+  reads the secret for each call from `users/<account>/discord-sign-in` under `BMO_DISCORD_PEOPLE_SECRETS` and
+  hands it to the run alone. A secret that cannot be read is refused with `sign_in_unreadable`, one with no login
+  or password with `sign_in_missing`; neither asks Discord anything. A `token` field, where a secret holds one,
+  stands for the whole sign-in.
+- **The run signs the account in on the person's node,** through Discord's own client sign-in: `POST /auth/login`
+  with the login and password, then `POST /auth/mfa/totp` or `/auth/mfa/sms` with the code where Discord asks one.
+  An account whose second step is a text message alone is sent its code (`code_sent`); an authenticator account
+  is asked for its code (`code_needed`). The token Discord answers with is kept in the account's folder and
+  reused until Discord refuses it or the sign-in changes; a refused token of a kept session signs the account in
+  once again for the same call.
+- **A sign-in Discord will not take now is held,** so no run asks it again in vain: a wrong login, a wrong or
+  missing code, until the sign-in changes; a sign-in from a new place, until the person approves it in Discord's
+  mail or ten minutes pass; a captcha or another refusal, for an hour. Every refusal answers in Discord's own
+  words. A rate limit fails with the seconds Discord asked for.
 
 ## What a run does
 
@@ -171,8 +168,31 @@ flowchart LR
   own words — the same moment the owner's road answers by awaiting the echo of a nonce it sent with the line,
   which the person road has none of, the call being made from another machine. The account and its mark stand
   from then on, through a restart, so it is one line of one account, once.
-- **What a person's account wrote in one of its own one-to-ones comes back nowhere,** since no socket of this
-  provider is in that channel; the send's own answer is what the platform holds of it.
+- **What a person's account wrote in one of its own one-to-ones comes back on its resident's socket**
+  (「Reading」): a line the road sent is known by the mark the send left and is not handed again.
+
+## Reading
+
+- **The service reads every account the receiving side asks for.** Every `accounts_every_seconds` it pages
+  `GET /accounts?via=discord` and keeps one pump going for each account on a node; an account gone or moved to
+  another node has its pump stopped and its resident told to stand down.
+- **A pump is a run of the program with the act `pump`.** It signs the account in where the folder holds no
+  session, lets go of the lines the service named as taken, starts the resident where none beats, and waits up to
+  `pump_wait_seconds` for lines, answering at most `pump_lines` of them with the resident's state.
+- **The resident** is the same program started again so it outlives the run: as a transient user unit on Linux
+  (`systemd-run --user`, else `setsid`) and as a process WMI creates on Windows. It holds Discord's socket as
+  the account with the kept session, learns the account's one-to-ones from `READY` and `CHANNEL_CREATE`, and
+  lays every line said or changed in one of them into `heard/` whole. It writes its beat every
+  `beat_every_seconds` and stands down when told to, when another resident took its place, or after
+  `unpumped_seconds` with no pump. A socket Discord closes for authentication drops the session, so the next pump
+  signs in again.
+- **Each line goes through the gateway:** `POST /person-heard` numbers the one-to-one under
+  `person:<account>:<channel>`, private to the other party and titled by their name, numbers the writer and the
+  message, and hands the line over in `human-reader` naming the account (`?accountId=` on the hand-over, which
+  the service passes to the receiving side). A line handed before is handed once. A line the gateway took is let
+  go with the next pump, so a line is lost to neither a failed hand-over nor a restart.
+- **Guild channels are not read on a person's socket;** they are the bot's socket's. History before the resident
+  started is not walked.
 
 ## Standing up the road
 
@@ -187,39 +207,20 @@ machine is four steps, in this order:
 2. `discord` added to the callers of every personal node whose owner is to have a road here.
 3. This provider's env file given the node address, the token file and the people's secret space, and the
    service restarted.
-4. Each person's messenger account set in the console: the node, and the account's token.
+4. Each person's messenger account set in the console: the node, and the account's login, password and code.
+   The administrator's own account is set the same way, on his own node.
 
 Where any of the first three is missing the provider attaches no person's account, and a call carrying one is
 refused as bmo-chat refuses it; the bot account and the owner's road are untouched.
 
 ## Tests
 
-The declaration tests hold `attachesPeople` with `accountWays` `node`, the `discord-sign-in` secret and its one
-`token` field, and `contactList` and `startChat`, declared only where the person road's settings stand and none of
-them where it does not; the two person voices active where the road stands though no owner's account has been
-confirmed, and waiting on the bot token where that is missing. The people tests, against a stand-in node service
-and a stand-in gateway, hold words going to the node the account names with the person's own token read for them
-and nothing else handed the run, the message number and the account it went out in taken from the node's answer
-and told to the gateway, an agent's line going behind its mark and telling the gateway both, a line already
-behind the mark not marked twice, a reply aimed at the message the store holds and a target it does not refused,
-a room of another account's own refused before the node is asked, and the refusals of an account naming no node,
-a road standing on no settings, a secret unreadable, a secret naming no token, and a kind the road does not
-carry; a program laid on a node that does not hold this release's and not laid again where it does; an answer cut
-short read back from the account's folder; a listing numbered by the gateway with the channels that stand made
-into rooms and a person Discord names none answered as the language names an unknown person; a start answered as
-that account's own room, and a contact with no number answered as no contact; Discord's own refusal coming back
-as the call said it, once and not again; and the deployment listing nobody and starting nothing in its own
-account. The program's own tests, against a stand-in Discord, hold words going out on the bare token as the named
-client, a reply aimed with `fail_if_not_exists` off, a listing merged from the account's own channels and its
-friends alone — a blocked account and a friendship asked either way being no contact — a one-to-one taken where
-it stands and opened with no line where none does, Discord's refusal and its rate limit answered in its own words
-with the seconds it asked for, and the answer standing in the account's folder as well as printed. The pace tests
-hold the gap a write waits after the account's last ended, the minute's number holding the next past its own
-gap, and a minute that has passed leaving only the gap. The gateway's people tests, against a stand-in Discord,
-hold a person's own one-to-one numbered once under its native id and answered as a room private to its person in
-the person's voices with no identity and nothing asked of Discord, the same channel under the same account the
-same room and under another account a room of its own, a title of "" leaving the one that stands, an account
-never numbered given its number and a number read back to its account, an agent's line by an account the road
-speaks through and a marked line it holds no record of handed over under the room's identity while the same words
-by an account it does not speak through and that account's own unmarked words stay their authors', and the send
-route refusing a room of that shape whoever the voice while it still sends into a room the socket reads.
+The declaration tests hold the person road's declaration and its sign-in fields. The people tests, against a
+stand-in node service and gateway, hold the calls going to the node the account names, the refusals before a
+call, the program laid where it differs, an answer read back from the folder, the reading of an account the
+receiving side lists with its lines handed to the gateway and let go with the next pump, and a hand-over naming
+the account it was read through. The program's tests, against a stand-in Discord, hold the REST calls, the sign-in
+with a session kept, a code asked for, sent and taken, a captcha and a wrong password held or told, a refused
+session signed in once again, and a pump and a stop in the account's folder. The gateway's people tests hold the
+numbering of a person's rooms and lines, and a line read through a person's account handed over once naming it,
+the road's own line kept back.

@@ -45,6 +45,8 @@ const unheldNumber = 8_999_999_999_999;
 const posted: Record<string, unknown>[] = [];
 const askedAbout: string[] = [];
 const handed: HandedMessage[] = [];
+// The path and query of every hand-over the stand-in service took.
+const handedPaths: string[] = [];
 
 const discord = Bun.serve({
   hostname: "127.0.0.1",
@@ -71,6 +73,7 @@ const discord = Bun.serve({
     }
 
     if (request.method === "PUT" && path.startsWith("/rooms/")) {
+      handedPaths.push(path + new URL(request.url).search);
       handed.push(await request.json() as HandedMessage);
 
       return Response.json({});
@@ -358,4 +361,39 @@ test("the send route refuses a person's own one-to-one whoever the voice", async
   expect(await discordProvider.send({ roomId: guildRoom, kind: "text", fields: { text: "hello" }, mode: "bot-account" }))
     .toEqual({ messageId: await store.messages().messageIdOf(discordKey, guildRoom, "9501"), missed: [] });
   expect(posted).toEqual([{ content: "hello" }]);
+});
+
+test("a line read through a person's own account is handed over naming the account, once, and the road's own line is kept", async () => {
+  const account = 42;
+  const channel = "610";
+  const service = new Service(`http://127.0.0.1:${discord.port}`, routeToken);
+  const line = (id: string, author: string, text: string) => ({
+    name: `0001-${id}.json`,
+    kind: "created" as const,
+    message: { id, channel_id: channel, content: text, timestamp: "2026-01-02T03:04:05.000Z", author: { id: author, global_name: author === contactAccount ? "Contact" : "Me" } },
+    account: personAccount,
+    recipients: [{ id: contactAccount, global_name: "Contact" }],
+  });
+  handed.length = 0;
+  handedPaths.length = 0;
+
+  expect(await discordProvider.personHeard({ account, line: line("7001", contactAccount, "hello from a friend") }, service)).toEqual({ handed: true });
+  // The same line read again after the resident reconnected is handed once.
+  expect(await discordProvider.personHeard({ account, line: line("7001", contactAccount, "hello from a friend") }, service)).toEqual({ handed: false });
+
+  const room = await heldRoom(`person:${account}:${channel}`);
+
+  expect(handedPaths).toEqual([`/rooms/${room}/messages/1?accountId=${account}`]);
+  expect(handed[0]?.text).toBe("hello from a friend");
+  expect(handed[0]?.senderId).toBe(await numberOf(contactAccount));
+  expect(handed[0]?.mode).toBe("human-reader");
+  expect(handed[0]?.room).toEqual({ kind: "group", identity: await numberOf(personAccount), privateTo: await numberOf(contactAccount) });
+  expect(await store.chats().personAccount(discordKey, personAccount)).toBe(true);
+
+  // A line the road sent through the account comes back down its socket and is kept, not handed.
+  await discordProvider.personSend({ roomId: room, message: "7002", voice: "human-reader", account: personAccount, prefix: null });
+  expect(await discordProvider.personHeard({ account, line: line("7002", personAccount, "sent by the road") }, service)).toEqual({ handed: false });
+  // The person typing in their own app is their own line, handed over like any other.
+  expect(await discordProvider.personHeard({ account, line: line("7003", personAccount, "typed by hand") }, service)).toEqual({ handed: true });
+  expect(handed.map((one) => one.text)).toEqual(["hello from a friend", "typed by hand"]);
 });

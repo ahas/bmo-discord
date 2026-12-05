@@ -100,3 +100,20 @@ pub struct PersonSend {
 pub struct PersonSendAnswer {
   pub message_id: Option<i64>,
 }
+
+/// A line read through a person's own Discord account: the account number the receiving side knows it by, and
+/// the line as the resident on the person's node laid it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonHeard {
+  pub account: i64,
+  pub line: crate::person_call::HeardLine,
+}
+
+/// Whether the line was handed over: false where it is one this provider sent, or one handed over before.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonHeardAnswer {
+  #[serde(default)]
+  pub handed: bool,
+}

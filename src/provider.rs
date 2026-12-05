@@ -64,6 +64,8 @@ pub struct DiscordProvider {
   /// What the bot account's socket hears beside messages, from the gateway's last answer.
   hearing: Arc<RwLock<Hearing>>,
   watching: Mutex<Option<JoinHandle<()>>>,
+  /// The reading of people's own accounts, where the road stands.
+  reading: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl DiscordProvider {
@@ -77,6 +79,7 @@ impl DiscordProvider {
       owner_unconfirmed: Arc::new(RwLock::new(Some(OWNER_UNANSWERED.to_owned()))),
       hearing: Arc::new(RwLock::new(Hearing::neither(HEARING_UNANSWERED))),
       watching: Mutex::new(None),
+      reading: Mutex::new(None),
     }
   }
 
@@ -349,9 +352,10 @@ impl ChatProvider for DiscordProvider {
     (!self.config.bot_token).then(|| BOT_TOKEN_MISSING.to_owned())
   }
 
-  /// The gateway reads the rooms; the service only keeps asking it whether it is ready, whether it has
-  /// confirmed the owner's account, and what its socket hears.
-  async fn start(&self, _receiver: Arc<dyn ChatReceiver>) -> Result<(), ChatFailure> {
+  /// The gateway reads the bot account's rooms; the service keeps asking it whether it is ready, whether it has
+  /// confirmed the owner's account, and what its socket hears, and reads people's own accounts on their nodes
+  /// where the person road stands.
+  async fn start(&self, receiver: Arc<dyn ChatReceiver>) -> Result<(), ChatFailure> {
     let gateway = self.gateway.clone();
     let health = self.gateway_health.clone();
     let owner = self.owner_unconfirmed.clone();
@@ -370,6 +374,14 @@ impl ChatProvider for DiscordProvider {
       *held = Some(watching);
     }
 
+    if let Some(road) = &self.people {
+      let reading = crate::person_reading::spawn(road.clone(), self.gateway.clone(), receiver);
+
+      if let Ok(mut held) = self.reading.lock() {
+        *held = Some(reading);
+      }
+    }
+
     Ok(())
   }
 
@@ -378,6 +390,12 @@ impl ChatProvider for DiscordProvider {
 
     if let Some(watching) = watching {
       watching.abort();
+    }
+
+    let reading = self.reading.lock().ok().and_then(|mut held| held.take());
+
+    if let Some(reading) = reading {
+      reading.abort();
     }
   }
 
@@ -443,7 +461,11 @@ impl ChatProvider for DiscordProvider {
 
     Some(ChatSignIn {
       secret: POLICY.people.secret.clone(),
-      fields: vec![POLICY.people.token_field.clone()],
+      fields: vec![
+        POLICY.people.email_field.clone(),
+        POLICY.people.password_field.clone(),
+        POLICY.people.code_field.clone(),
+      ],
     })
   }
 

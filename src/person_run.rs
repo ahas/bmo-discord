@@ -1,20 +1,25 @@
 //! The program a person's node runs (docs/people.md, 「The program on the node」): the call its environment
-//! carries, that act done against Discord's REST API with the token the call hands it, and one answer printed and
-//! written. It opens no socket, keeps no session and holds nothing of its own between runs: the token a call
-//! carries is the whole credential, and each call is one short exchange with Discord.
+//! carries, that act done against Discord's REST API as the person's account, and one answer printed and
+//! written. The account's session, the token its sign-in was answered with, stands in the account's folder on
+//! the node and nowhere else; a run signs the account in where the folder holds none for the sign-in it is
+//! handed. A pump starts the account's resident where none beats, and hands the lines it read
+//! (`person_resident`).
 //!
 //! Every request is the endpoint Discord documents for a client acting as its own account, with the account's
 //! token bare in the authorization header (docs/discord.md, 「The owner's account」) and nothing of the service
 //! around it, so what leaves a person's machine reads off Discord's own page.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::person_call::{
-  CALL_VARIABLE, ContactRow, Done, FOLDER_VARIABLE, PersonAct, PersonAnswer, PersonCall,
+  CALL_VARIABLE, ContactRow, Done, FOLDER_VARIABLE, HeardLine, PersonAct, PersonAnswer, PersonCall, SignIn,
 };
-use crate::person_road::printed;
+use crate::person_road::{printed, sha256};
 use crate::policy::{POLICY, fill};
 
 /// Discord's channel type for a one-to-one.
@@ -22,14 +27,25 @@ const DIRECT: i64 = 1;
 /// Discord's relationship type for a friend: an account the person accepted, not one they blocked, asked, or
 /// were asked by.
 const FRIEND: i64 = 0;
+/// The word a run is started with to be the account's resident in place of one call.
+pub const RESIDENT_WORD: &str = "resident";
 
 /// One run: the call read, its act done, the answer written and printed. The exit code is always none of the
 /// answer's business — what the service reads is the answer, so a run that could not act still ends with one.
+/// A run started with the resident's word is the account's resident, reading until it stands down.
 pub async fn main_entry() {
+  let mut words = std::env::args().skip(1);
+
+  if words.next().as_deref() == Some(RESIDENT_WORD) {
+    let folder = PathBuf::from(words.next().unwrap_or_default());
+    crate::person_resident::main_entry(&folder).await;
+    return;
+  }
+
   let folder = std::env::var(FOLDER_VARIABLE).unwrap_or_default();
   let answer = match std::env::var(CALL_VARIABLE) {
     Ok(carried) => match PersonCall::decoded(&carried) {
-      Ok(call) => run(&call).await,
+      Ok(call) => run(&call, Path::new(&folder)).await,
       Err(why) => PersonAnswer::Failed { reason: why },
     },
     Err(_) => PersonAnswer::Failed {
@@ -55,11 +71,52 @@ pub fn written(folder: &Path, answer: &PersonAnswer) -> String {
   printed(answer)
 }
 
-/// The act the call names, done as the account it hands. A run takes nothing from the node but what its
-/// environment hands it.
-pub async fn run(call: &PersonCall) -> PersonAnswer {
-  let discord = Discord::new(call);
-  let done = match &call.act {
+/// The seconds since the epoch, now.
+pub fn now_seconds() -> u64 {
+  SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
+}
+
+/// The act the call names, done as the account its sign-in opens. A run takes nothing from the node but what its
+/// environment hands it and the account's own folder. Where Discord refuses the token of a session the folder
+/// kept, the session is dropped and the account signed in once again for the same act.
+pub async fn run(call: &PersonCall, folder: &Path) -> PersonAnswer {
+  if call.act == PersonAct::Stop {
+    return stopped(folder);
+  }
+
+  let mut session = Session::new(folder, &call.sign_in);
+  let mut token = match session.token(call).await {
+    Ok(token) => token,
+    Err(answer) => return answer,
+  };
+
+  for again in [true, false] {
+    let discord = Discord::new(call, &token);
+
+    match act(&discord, call, folder).await {
+      Err(_) if again && session.kept && discord.token_refused.load(Ordering::Relaxed) => {
+        session.forget();
+        token = match session.token(call).await {
+          Ok(token) => token,
+          Err(answer) => return answer,
+        };
+      }
+      Ok(done) => return PersonAnswer::Done { done },
+      Err(answer) => return answer,
+    }
+  }
+
+  PersonAnswer::Failed {
+    reason: fill(
+      &POLICY.people.discord_failed,
+      &[("why", "the account signed in again and was refused again")],
+    ),
+  }
+}
+
+/// One act done as the account.
+async fn act(discord: &Discord, call: &PersonCall, folder: &Path) -> Result<Done, PersonAnswer> {
+  match &call.act {
     PersonAct::Write {
       channel,
       text,
@@ -67,11 +124,429 @@ pub async fn run(call: &PersonCall) -> PersonAnswer {
     } => discord.wrote(channel, text, reply_to.as_deref()).await,
     PersonAct::Contacts => discord.contacts().await,
     PersonAct::Open { user } => discord.opened(user).await,
-  };
+    PersonAct::Pump { taken } => pumped(call, folder, taken).await,
+    PersonAct::Stop => Ok(Done::Stopped),
+  }
+}
 
-  match done {
-    Ok(done) => PersonAnswer::Done { done },
-    Err(answer) => answer,
+/// The session an account's folder keeps: the token Discord answered a sign-in with, and the sign-in it was
+/// answered for, so a person who sets another login is signed in again.
+#[derive(Serialize, Deserialize)]
+struct KeptSession {
+  token: String,
+  of: String,
+}
+
+/// A sign-in held up: what it was held for, why, and until when, where only time lets it go.
+#[derive(Serialize, Deserialize)]
+struct Held {
+  of: String,
+  reason: String,
+  #[serde(default)]
+  until: Option<u64>,
+}
+
+/// The account's session in its folder, opened for a call's sign-in.
+struct Session {
+  folder: PathBuf,
+  sign_in: SignIn,
+  /// Whether the token this run took is one the folder kept, which a refusal may drop.
+  kept: bool,
+}
+
+impl Session {
+  fn new(folder: &Path, sign_in: &SignIn) -> Self {
+    Self {
+      folder: folder.to_owned(),
+      sign_in: sign_in.clone(),
+      kept: false,
+    }
+  }
+
+  fn file(&self, name: &str) -> PathBuf {
+    self.folder.join(name)
+  }
+
+  /// What a sign-in is known by: the digest of its login and password, never the values.
+  fn login_digest(&self) -> String {
+    let email = self.sign_in.email.as_deref().unwrap_or_default();
+    let password = self.sign_in.password.as_deref().unwrap_or_default();
+    sha256(format!("login\0{email}\0{password}").as_bytes())
+  }
+
+  /// What a sign-in with its code is known by.
+  fn whole_digest(&self) -> String {
+    let code = self.sign_in.code.as_deref().unwrap_or_default();
+    sha256(format!("{}\0{code}", self.login_digest()).as_bytes())
+  }
+
+  fn read<T: serde::de::DeserializeOwned>(&self, name: &str) -> Option<T> {
+    let text = std::fs::read_to_string(self.file(name)).ok()?;
+    serde_json::from_str(&text).ok()
+  }
+
+  fn keep(&self, token: &str, of: &str) {
+    let _ = std::fs::create_dir_all(&self.folder);
+    let kept = KeptSession {
+      token: token.to_owned(),
+      of: of.to_owned(),
+    };
+    let _ = crate::private_file::write_whole(
+      &self.file(&POLICY.people.session_file),
+      serde_json::to_string(&kept).unwrap_or_default(),
+    );
+    let _ = std::fs::remove_file(self.file(&POLICY.people.held_file));
+  }
+
+  fn forget(&self) {
+    let _ = std::fs::remove_file(self.file(&POLICY.people.session_file));
+  }
+
+  /// The sign-in held up, answered as the refusal it was held with: until its time where it has one, else until
+  /// the sign-in changes.
+  fn hold(&self, reason: String, for_seconds: Option<u64>) -> PersonAnswer {
+    let _ = std::fs::create_dir_all(&self.folder);
+    let held = Held {
+      of: self.whole_digest(),
+      reason: reason.clone(),
+      until: for_seconds.map(|seconds| now_seconds() + seconds),
+    };
+    let _ = crate::private_file::write_whole(
+      &self.file(&POLICY.people.held_file),
+      serde_json::to_string(&held).unwrap_or_default(),
+    );
+    PersonAnswer::Refused { reason }
+  }
+
+  /// The token the act goes with: a token the sign-in sets itself, else the session the folder keeps for this
+  /// sign-in, else one Discord answers a sign-in with now. A sign-in held up for the same values is answered with
+  /// what held it, and Discord is not asked.
+  async fn token(&mut self, call: &PersonCall) -> Result<String, PersonAnswer> {
+    if let Some(token) = self.sign_in.token.clone() {
+      let of = sha256(format!("token\0{token}").as_bytes());
+
+      if self.read::<KeptSession>(&POLICY.people.session_file).is_none_or(|kept| kept.of != of) {
+        self.keep(&token, &of);
+      }
+      self.kept = false;
+      return Ok(token);
+    }
+
+    if let Some(kept) = self.read::<KeptSession>(&POLICY.people.session_file)
+      && kept.of == self.login_digest()
+    {
+      self.kept = true;
+      return Ok(kept.token);
+    }
+
+    if let Some(held) = self.read::<Held>(&POLICY.people.held_file)
+      && held.of == self.whole_digest()
+      && held.until.is_none_or(|until| now_seconds() < until)
+    {
+      return Err(PersonAnswer::Refused {
+        reason: fill(&POLICY.people.held, &[("reason", &held.reason)]),
+      });
+    }
+
+    let token = SignInCalls::new(call).signed_in(self).await?;
+    self.kept = false;
+    Ok(token)
+  }
+}
+
+/// Discord's sign-in, asked as a client signing an account in: the login and password, then the code where the
+/// account asks for one.
+struct SignInCalls {
+  api: String,
+  client: String,
+  http: reqwest::Client,
+}
+
+/// How long a sign-in Discord answered with a wait of its own is held: a login from a new place waits for the
+/// person's approval in the mail, and a captcha or another refusal is not asked again within the hour.
+const NEW_PLACE_HELD: u64 = 600;
+const REFUSAL_HELD: u64 = 3600;
+
+impl SignInCalls {
+  fn new(call: &PersonCall) -> Self {
+    Self {
+      api: call.api.trim_end_matches('/').to_owned(),
+      client: call.client.clone(),
+      http: reqwest::Client::new(),
+    }
+  }
+
+  async fn post(&self, path: &str, body: &Value) -> Result<(u16, Value), PersonAnswer> {
+    let answer = self
+      .http
+      .post(format!("{}{path}", self.api))
+      .header(reqwest::header::USER_AGENT, &self.client)
+      .json(body)
+      .send()
+      .await
+      .map_err(|why| PersonAnswer::Failed {
+        reason: fill(
+          &POLICY.people.discord_failed,
+          &[("why", &format!("Discord could not be reached: {why}"))],
+        ),
+      })?;
+    let status = answer.status().as_u16();
+    let said: Value = answer.json().await.unwrap_or(Value::Null);
+    Ok((status, said))
+  }
+
+  /// The account signed in, its session kept, and its token answered; or the refusal Discord's answer comes to,
+  /// held where asking again could not answer otherwise.
+  async fn signed_in(&self, session: &Session) -> Result<String, PersonAnswer> {
+    let login = json!({
+      "login": session.sign_in.email.clone().unwrap_or_default(),
+      "password": session.sign_in.password.clone().unwrap_or_default(),
+      "undelete": false,
+    });
+    let (status, said) = self.post("/auth/login", &login).await?;
+
+    if let Some(token) = said.get("token").and_then(Value::as_str).filter(|token| !token.is_empty()) {
+      session.keep(token, &session.login_digest());
+      return Ok(token.to_owned());
+    }
+
+    if (200..300).contains(&status) && said.get("mfa").and_then(Value::as_bool) == Some(true) {
+      return self.second_factor(session, &said).await;
+    }
+
+    Err(self.refusal(session, status, &said))
+  }
+
+  /// The second step Discord asks of an account with two-factor sign-in: the code the sign-in holds, or one asked
+  /// for by text message, or the person told to type the authenticator app's.
+  async fn second_factor(&self, session: &Session, said: &Value) -> Result<String, PersonAnswer> {
+    let ticket = said.get("ticket").and_then(Value::as_str).unwrap_or_default();
+    let totp = said.get("totp").and_then(Value::as_bool) == Some(true);
+    let sms = said.get("sms").and_then(Value::as_bool) == Some(true);
+
+    let Some(code) = session.sign_in.code.clone() else {
+      if sms && !totp {
+        let (_, sent) = self.post("/auth/mfa/sms/send", &json!({ "ticket": ticket })).await?;
+        let phone = sent.get("phone").and_then(Value::as_str).unwrap_or("?");
+        return Err(session.hold(fill(&POLICY.people.code_sent, &[("phone", phone)]), None));
+      }
+      return Err(session.hold(POLICY.people.code_needed.clone(), None));
+    };
+
+    let path = if totp { "/auth/mfa/totp" } else { "/auth/mfa/sms" };
+    let (status, answered) = self.post(path, &json!({ "code": code, "ticket": ticket })).await?;
+
+    if let Some(token) = answered.get("token").and_then(Value::as_str).filter(|token| !token.is_empty()) {
+      session.keep(token, &session.login_digest());
+      return Ok(token.to_owned());
+    }
+
+    if status == 429 {
+      return Err(self.refusal(session, status, &answered));
+    }
+
+    let message = message_of(&answered);
+    Err(session.hold(fill(&POLICY.people.code_wrong, &[("said", &message)]), None))
+  }
+
+  /// What Discord's refusal of a login comes to.
+  fn refusal(&self, session: &Session, status: u16, said: &Value) -> PersonAnswer {
+    let message = message_of(said);
+
+    if said.get("captcha_key").is_some() || said.get("captcha_sitekey").is_some() {
+      return session.hold(fill(&POLICY.people.captcha, &[("said", &message)]), Some(REFUSAL_HELD));
+    }
+
+    let codes = error_codes(said);
+
+    if codes.iter().any(|code| code.contains("VERIFICATION")) {
+      return session.hold(POLICY.people.new_place.clone(), Some(NEW_PLACE_HELD));
+    }
+
+    if codes.iter().any(|code| code.contains("INVALID") || code.contains("PASSWORD")) {
+      return session.hold(fill(&POLICY.people.login_wrong, &[("said", &message)]), None);
+    }
+
+    if status == 429 {
+      let seconds = retry_after(said);
+      let held_for = seconds.parse::<u64>().unwrap_or(60).max(1);
+      return session.hold(
+        fill(&POLICY.people.rate_limited, &[("said", &message), ("seconds", &seconds)]),
+        Some(held_for),
+      );
+    }
+
+    if (400..500).contains(&status) {
+      let status = status.to_string();
+      return session.hold(
+        fill(&POLICY.people.discord_refused, &[("status", &status), ("said", &message)]),
+        Some(REFUSAL_HELD),
+      );
+    }
+
+    PersonAnswer::Failed {
+      reason: fill(
+        &POLICY.people.discord_failed,
+        &[("why", &format!("Discord answered {status}: {message}"))],
+      ),
+    }
+  }
+}
+
+/// Discord's own sentence in an answer, with the first field error it names where it names one.
+fn message_of(said: &Value) -> String {
+  let message = said.get("message").and_then(Value::as_str).unwrap_or("Discord answered a failure");
+  let field = first_error_message(said.get("errors"));
+  match field {
+    Some(field) if field != message => format!("{message} ({field})"),
+    _ => message.to_owned(),
+  }
+}
+
+fn first_error_message(errors: Option<&Value>) -> Option<String> {
+  let errors = errors?;
+
+  if let Some(listed) = errors.get("_errors").and_then(Value::as_array) {
+    return listed
+      .iter()
+      .find_map(|one| one.get("message").and_then(Value::as_str).map(str::to_owned));
+  }
+
+  errors.as_object()?.values().find_map(|inner| first_error_message(Some(inner)))
+}
+
+/// Every error code a field error of Discord's answer names, wherever it stands.
+fn error_codes(said: &Value) -> Vec<String> {
+  fn walk(value: &Value, found: &mut Vec<String>) {
+    match value {
+      Value::Object(map) => {
+        if let Some(code) = map.get("code").and_then(Value::as_str) {
+          found.push(code.to_owned());
+        }
+        map.values().for_each(|inner| walk(inner, found));
+      }
+      Value::Array(items) => items.iter().for_each(|inner| walk(inner, found)),
+      _ => {}
+    }
+  }
+  let mut found = Vec::new();
+  if let Some(errors) = said.get("errors") {
+    walk(errors, &mut found);
+  }
+  found
+}
+
+/// What the resident is to read with, written for it by each pump: the socket, and the name it is read as.
+#[derive(Serialize, Deserialize)]
+pub struct ResidentSettings {
+  pub socket: String,
+  pub client: String,
+}
+
+/// The resident's own state, which it writes at each beat.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ResidentState {
+  pub pid: u32,
+  pub beat: u64,
+  pub connected: bool,
+  #[serde(default)]
+  pub reason: Option<String>,
+  #[serde(default)]
+  pub user: Option<String>,
+}
+
+/// The file the resident's settings stand in.
+pub const SETTINGS_FILE: &str = "resident-settings.json";
+
+/// The resident's state as its file holds it, where it does.
+pub fn resident_state(folder: &Path) -> Option<ResidentState> {
+  let text = std::fs::read_to_string(folder.join(&POLICY.people.resident_file)).ok()?;
+  serde_json::from_str(&text).ok()
+}
+
+/// The lines waiting in the account's folder, oldest first, at most `limit` of them.
+pub fn waiting_lines(folder: &Path, limit: usize) -> Vec<HeardLine> {
+  let heard = folder.join(&POLICY.people.heard_folder);
+  let mut names: Vec<String> = std::fs::read_dir(&heard)
+    .into_iter()
+    .flatten()
+    .flatten()
+    .filter_map(|entry| entry.file_name().into_string().ok())
+    .filter(|name| name.ends_with(".json"))
+    .collect();
+  names.sort();
+
+  names
+    .into_iter()
+    .take(limit)
+    .filter_map(|name| {
+      let text = std::fs::read_to_string(heard.join(&name)).ok()?;
+      let mut line: HeardLine = serde_json::from_str(&text).ok()?;
+      line.name = name;
+      Some(line)
+    })
+    .collect()
+}
+
+/// One pump: the lines the service let go removed, the resident's settings written, the stamp of this pump
+/// left, the resident started where none beats, and the lines read since taken, waiting a while for one.
+async fn pumped(call: &PersonCall, folder: &Path, taken: &[String]) -> Result<Done, PersonAnswer> {
+  let heard = folder.join(&POLICY.people.heard_folder);
+  let _ = std::fs::create_dir_all(&heard);
+
+  for name in taken {
+    if !name.is_empty() && !name.contains(['/', '\\']) && !name.starts_with('.') {
+      let _ = std::fs::remove_file(heard.join(name));
+    }
+  }
+
+  let settings = ResidentSettings {
+    socket: call.socket.clone(),
+    client: call.client.clone(),
+  };
+  let _ = crate::private_file::write_whole(
+    &folder.join(SETTINGS_FILE),
+    serde_json::to_string(&settings).unwrap_or_default(),
+  );
+  let _ = std::fs::write(folder.join(&POLICY.people.pumped_file), now_seconds().to_string());
+  let _ = std::fs::remove_file(folder.join(&POLICY.people.stop_file));
+
+  let beating = resident_state(folder)
+    .is_some_and(|state| now_seconds().saturating_sub(state.beat) < POLICY.people.beat_stale_seconds);
+
+  if !beating {
+    crate::person_resident::start(folder).map_err(|why| PersonAnswer::Failed {
+      reason: fill(&POLICY.people.resident_failed, &[("why", &why)]),
+    })?;
+  }
+
+  let deadline = tokio::time::Instant::now() + Duration::from_secs(POLICY.people.pump_wait_seconds);
+  let mut lines = waiting_lines(folder, POLICY.people.pump_lines);
+
+  while lines.is_empty() && tokio::time::Instant::now() < deadline {
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    lines = waiting_lines(folder, POLICY.people.pump_lines);
+  }
+
+  let state = resident_state(folder).unwrap_or_default();
+
+  Ok(Done::Heard {
+    lines,
+    connected: state.connected,
+    reason: state.reason,
+    user: state.user,
+  })
+}
+
+/// The resident told to stand down: the word left in its folder, which it reads at its next beat.
+fn stopped(folder: &Path) -> PersonAnswer {
+  if !folder.as_os_str().is_empty() {
+    let _ = std::fs::create_dir_all(folder);
+    let _ = std::fs::write(folder.join(&POLICY.people.stop_file), now_seconds().to_string());
+  }
+
+  PersonAnswer::Done {
+    done: Done::Stopped,
   }
 }
 
@@ -82,15 +557,18 @@ struct Discord {
   token: String,
   client: String,
   http: reqwest::Client,
+  /// Whether Discord refused the token itself, which a kept session answers by signing in again.
+  token_refused: AtomicBool,
 }
 
 impl Discord {
-  fn new(call: &PersonCall) -> Self {
+  fn new(call: &PersonCall, token: &str) -> Self {
     Self {
       api: call.api.trim_end_matches('/').to_owned(),
-      token: call.token.clone(),
+      token: token.to_owned(),
       client: call.client.clone(),
       http: reqwest::Client::new(),
+      token_refused: AtomicBool::new(false),
     }
   }
 
@@ -143,11 +621,13 @@ impl Discord {
       "429" => PersonAnswer::Failed {
         reason: fill(&POLICY.people.rate_limited, &[("said", message), ("seconds", &retry_after(said))]),
       },
-      // The token is the person's own to settle; nothing about the account is held between calls, since each one
-      // carries whatever token is set by then.
-      "401" | "403" => PersonAnswer::Refused {
-        reason: fill(&POLICY.people.token_refused, marks),
-      },
+      // A refused token of a kept session is signed in again once; any other is the person's own to settle.
+      "401" | "403" => {
+        self.token_refused.store(status == "401", Ordering::Relaxed);
+        PersonAnswer::Refused {
+          reason: fill(&POLICY.people.token_refused, marks),
+        }
+      }
       code if code.starts_with('4') => PersonAnswer::Refused {
         reason: fill(&POLICY.people.discord_refused, marks),
       },

@@ -22,6 +22,7 @@ import { markOf } from "./avatar";
 import { channelName, directRecipient, editMessage, pin, react, sendFile, sendImage, sendMessage, sendSticker, typing } from "./api";
 import { accountFor, accountIdFromToken, botAccount, botTokenMissing, discordConfig, isOwnerVoice, voiceMissing } from "./config";
 import { openGateway } from "./gateway";
+import { parseDispatch } from "./events";
 import { acceptBotToken, botTokenAnswer, confirmBotToken, forgetBotToken, rejectBotToken } from "./bot";
 import { keepConfirming, onOwnerAccount, ownerConfirmation } from "./owner";
 import { PresenceBook, keepCheckingPresence, presenceGrant, refusePresence } from "./presence";
@@ -498,6 +499,32 @@ export interface PersonSend {
   prefix: string | null;
 }
 
+// One line the resident on a person's node read on the account's socket, as the service passes it on: whether it
+// was said or changed, the message as Discord's socket gave it, the account the resident reads as, and the people
+// the channel is with (docs/people.md, 「Reading」).
+export interface HeardLine {
+  name: string;
+  kind: "created" | "edited";
+  message: Record<string, unknown>;
+  account: string;
+  recipients: Record<string, unknown>[];
+}
+
+// A line read through a person's own account: the account number the receiving side knows it by, and the line.
+export interface PersonHeard {
+  account: number;
+  line: HeardLine;
+}
+
+// The name a Discord user goes by, as a channel's recipient carries it.
+function userName(user: Record<string, unknown> | undefined): string {
+  if (typeof user?.global_name === "string" && user.global_name !== "") {
+    return user.global_name;
+  }
+
+  return typeof user?.username === "string" ? user.username : "";
+}
+
 // What the gateway's routes ask of the provider (docs/api.md, 「Rooms」, 「Sends」, 「Health」 and
 // 「A person's account」).
 export interface DiscordProvider {
@@ -511,6 +538,7 @@ export interface DiscordProvider {
   people(users: string[], numbers: number[]): Promise<{ people: PersonNumber[] }>;
   personRooms(account: number, rooms: PersonRoomAsk[]): Promise<{ rooms: PersonRoomHeld[] }>;
   personSend(request: PersonSend): Promise<{ messageId: number | null }>;
+  personHeard(request: PersonHeard, service: Service): Promise<{ handed: boolean }>;
   ownerRoom(): Promise<number | null>;
   ownerAccount(): OwnerConfirmation;
   hearing(): { peopleTyping: Heard; presence: Heard };
@@ -769,6 +797,95 @@ export const discordProvider: DiscordProvider = {
     }
 
     return { rooms: held };
+  },
+
+  // A line read through a person's own account: its one-to-one numbered under the native id the road knows it
+  // by, beside the person it is private to, its writer and its message numbered, and the line handed over naming
+  // the account. A line the road sent through the account is kept and not handed, and a line handed before is
+  // handed once (docs/people.md, 「Reading」).
+  async personHeard(request, service) {
+    const machine = chatMachine();
+
+    if (machine === null) {
+      throw notReady();
+    }
+
+    const { archive } = machine;
+    const { line } = request;
+    const message = parseDispatch({ op: 0, t: line.kind === "edited" ? "MESSAGE_UPDATE" : "MESSAGE_CREATE", d: line.message });
+
+    if (message === null || message.guildId !== null) {
+      return { handed: false };
+    }
+
+    const spoken = String(request.account);
+    const other = line.recipients.find((user) => typeof user.id === "string" && user.id !== line.account) ?? line.recipients[0];
+    const otherId = typeof other?.id === "string" ? other.id : null;
+    const title = userName(other);
+    const privateTo = otherId === null ? null : await archive.providerNumbers().providerSenderId(discordKey, otherId);
+    const chatId = await archive.providerNumbers().providerChatId(discordKey, personNativeId(spoken, message.channelId), title);
+
+    await archive.chats().setPersonRoom(discordKey, chatId, spoken, privateTo, title);
+
+    if (line.account !== "") {
+      await archive.chats().markPersonAccount(discordKey, line.account);
+    }
+
+    const identity = line.account === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, line.account);
+    const fromAccount = message.authorId !== "" && message.authorId === line.account;
+    const sentVoice = fromAccount ? await personSendOf(archive, chatId, message) : null;
+    const writerId = message.authorId === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, message.authorId);
+    const kept: KeptMessage = {
+      chatId,
+      messageId: await archive.messages().assignMessageId(discordKey, chatId, message.messageId),
+      message: {
+        origin: message.kind === "edited" ? "edit" : "live",
+        senderId: writerId,
+        senderName: message.authorName,
+        sentAt: message.sentAt,
+        text: wordsOf(message),
+        replyToMessageId: message.replyToId === null
+          ? null
+          : await archive.messages().messageIdOf(discordKey, chatId, message.replyToId),
+        via: discordKey,
+        album: null,
+        mode: sentVoice ?? "human-reader",
+        context: {
+          senderUsername: message.authorName,
+          spokenText: message.text,
+          metadata: message,
+          carriesFile: message.files.length > 0,
+        },
+        room: { kind: "group", identity, privateTo },
+        files: [],
+        gathering: false,
+      },
+    };
+
+    // The road's own line comes back down the account's socket. Its send numbered it and the receiving side
+    // holds it from the send's answer, so it is neither kept again nor answered.
+    if (sentVoice !== null) {
+      return { handed: false };
+    }
+
+    if (message.kind === "edited") {
+      await service.handOver(kept.chatId, kept.messageId, kept.message, request.account);
+
+      return { handed: true };
+    }
+
+    if (!archive.messages().markHandedOver(kept)) {
+      return { handed: false };
+    }
+
+    try {
+      await service.handOver(kept.chatId, kept.messageId, kept.message, request.account);
+    } catch (error) {
+      archive.messages().unmarkHandedOver(kept);
+      throw error;
+    }
+
+    return { handed: true };
   },
 
   // A line that went out through a person's own account: its mark learnt, the account written down as one the

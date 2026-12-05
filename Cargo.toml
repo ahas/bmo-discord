@@ -13,6 +13,8 @@ autotests = false
 [dependencies]
 async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
+# The resident on a person's node reads the account's socket as two halves.
+futures-util = "0.3.34"
 # The call a run is handed, and its answer: base64 of JSON, both ways.
 base64 = "0.22.1"
 # The base library the road between units of one machine is taken by: the socket beside a port.
@@ -29,6 +31,8 @@ serde_json = "1.0.138"
 # The checksum a node's standing program is compared by before it is laid again.
 sha2 = "0.10.9"
 tokio = { version = "1.53.3", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "test-util", "time"] }
+# The account's socket the resident on a person's node holds, over TLS with the system's roots.
+tokio-tungstenite = { version = "0.29.0", features = ["rustls-tls-native-roots"] }
 toml = { version = "0.8.23", default-features = false, features = ["parse"] }
 
 [[test]]

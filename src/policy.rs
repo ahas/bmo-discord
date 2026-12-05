@@ -39,8 +39,12 @@ pub struct DialectPolicy {
 /// the pace one account's writes keep, and what a call that cannot go answers (docs/people.md).
 #[derive(Deserialize)]
 pub struct PeoplePolicy {
-  /// The secret in the person's own secret space their token stands in, and the field of it the road reads.
+  /// The secret in the person's own secret space their sign-in stands in, and its fields: the login account, its
+  /// password, the code Discord asks for, and a token a person sets in their place.
   pub secret: String,
+  pub email_field: String,
+  pub password_field: String,
+  pub code_field: String,
   pub token_field: String,
   /// The mark a room's native id carries where it is one person's own one-to-one.
   pub mark: String,
@@ -52,6 +56,34 @@ pub struct PeoplePolicy {
   pub answer_file: String,
   /// The REST address a person's calls go to where the deployment names none.
   pub api_url: String,
+  /// The socket address a person's account is read on where the deployment names none.
+  pub socket_url: String,
+  /// The files of an account's folder: the session a sign-in keeps, the sign-in held up until it changes, the
+  /// resident's own state, the stamp of the last pump, the word to stand down, and the folder of lines read.
+  pub session_file: String,
+  pub held_file: String,
+  pub resident_file: String,
+  pub pumped_file: String,
+  pub stop_file: String,
+  pub heard_folder: String,
+  /// How the resident is started to outlive the run: the Linux command, the one tried where it fails, and the
+  /// PowerShell line on Windows, each with `{program}`, `{folder}` and `{account}` to fill.
+  pub resident_linux: Vec<String>,
+  pub resident_linux_fallback: Vec<String>,
+  pub resident_powershell: String,
+  /// How long a pump waits for a line, how many it takes at most, and how old the resident's beat may be
+  /// before a pump starts it again, in seconds.
+  pub pump_wait_seconds: u64,
+  pub pump_lines: usize,
+  pub beat_stale_seconds: u64,
+  /// How often the resident writes its beat, and how long with no pump before it stands down, in seconds.
+  pub beat_every_seconds: u64,
+  pub unpumped_seconds: u64,
+  /// How often the service asks the receiving side which accounts to read, and the pause after a pump that
+  /// failed, doubling from the first up to the last, in seconds.
+  pub accounts_every_seconds: u64,
+  pub pump_retry_first_seconds: u64,
+  pub pump_retry_last_seconds: u64,
   /// The client name a person's calls are made as where the deployment names none.
   pub client: String,
   /// The least time, in milliseconds, between one account's write ending and its next beginning.
@@ -66,9 +98,22 @@ pub struct PeoplePolicy {
   pub person_verb: String,
   /// A send into one person's own room under another account, or under none.
   pub person_room: String,
-  /// A sign-in that cannot be read, and one that names no token.
+  /// A sign-in that cannot be read, and one that names neither a login account and password nor a token.
   pub sign_in_unreadable: String,
   pub sign_in_missing: String,
+  /// Discord's answers to a sign-in: a code sent by text message, a code from the authenticator app wanted, a
+  /// code it refused, a login account or password it refused, a login from a new place waiting on the person's
+  /// approval, a captcha asked, and a sign-in held up until it changes.
+  pub code_sent: String,
+  pub code_needed: String,
+  pub code_wrong: String,
+  pub login_wrong: String,
+  pub new_place: String,
+  pub captcha: String,
+  pub held: String,
+  /// The resident could not be started on the node, or the account has no session for it to read.
+  pub resident_failed: String,
+  pub no_session: String,
   /// The node service, or the program on it, did not answer.
   pub node_failed: String,
   pub no_answer: String,

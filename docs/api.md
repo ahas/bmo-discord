@@ -169,6 +169,7 @@ them asks Discord anything.
 | `POST /people` | `users` (the Discord accounts to number) and `numbers` (the numbers to read back to accounts), either list empty | `people`, each `user` and `number`, one pair for every account named and every number named; an account never numbered before is given its number now |
 | `POST /person-rooms` | `account` and `rooms`, each `channel`, `user` and `title` | `rooms`, each `channel`, `roomId` and `privateTo` (the person the one-to-one is private to, null where the account names none this provider knows) |
 | `POST /person-sends` | `roomId`, `message` (the id Discord made, null where it gave none), `voice`, `account` (the Discord account it went out in) and `prefix` (the mark an agent's line went behind, null in the person's own voice) | `messageId`, the number this provider gives that message, null where Discord gave it none |
+| `POST /person-heard` | `account` and `line`, one line the person's resident read off Discord's socket: `name`, `kind` (`created` or `edited`), `message` (Discord's message object), `account` (the Discord account the resident reads as) and `recipients` | `handed`: true where the line was numbered into the person's own one-to-one and handed over through `account`, false where it was a line the road itself sent, read back |
 
 - **`personAccount` is read from the room's native id**, which is `person:<account>:<channel>` for a person's own
   one-to-one and a bare channel id for every other room; the channel `channelId` answers with is the channel

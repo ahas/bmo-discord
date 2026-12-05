@@ -173,6 +173,18 @@ function rustMethod(operation: Operation): string {
 `;
   }
 
+  if (operation.name === "personHeard") {
+    return `  /// A line read through a person's own account: its room and its writer numbered, and the line handed over
+  /// naming the account, unless it is one this provider sent or one handed over before.
+  pub async fn person_heard(
+    &self,
+    body: &${operation.request},
+  ) -> Result<${operation.answer}, GatewayFailure> {
+    self.call(Method::${operation.method}, "${path}", Some(body)).await
+  }
+`;
+  }
+
   throw new Error(`No Rust client template for ${operation.name}, from docs/openapi.json.`);
 }
 
@@ -189,7 +201,8 @@ use serde::de::DeserializeOwned;
 
 use crate::hearing::Hearing;
 use crate::people::{
-  PeopleAnswer, PeopleAsk, PersonRoomsAnswer, PersonRoomsAsk, PersonSend, PersonSendAnswer, RoomChannel,
+  PeopleAnswer, PeopleAsk, PersonHeard, PersonHeardAnswer, PersonRoomsAnswer, PersonRoomsAsk, PersonSend,
+  PersonSendAnswer, RoomChannel,
 };
 
 /// The gateway at its loopback port, behind the route token.
@@ -378,9 +391,12 @@ export class Service {
     }
   }
 
-  // One message handed over, answered as the receiving side holds it after it.
-  async handOver(roomId: number, messageId: number, message: ${handOver.request}): Promise<${handOver.answer}> {
-    return JSON.parse(await this.offered("${handOver.method}", \`/rooms/\${roomId}/messages/\${messageId}\`, message)) as ${handOver.answer};
+  // One message handed over, answered as the receiving side holds it after it; a line read through a person's
+  // own account names that account.
+  async handOver(roomId: number, messageId: number, message: ${handOver.request}, accountId: number | null = null): Promise<${handOver.answer}> {
+    const through = accountId === null ? "" : \`?accountId=\${accountId}\`;
+
+    return JSON.parse(await this.offered("${handOver.method}", \`/rooms/\${roomId}/messages/\${messageId}\${through}\`, message)) as ${handOver.answer};
   }
 
   // One typing mark, offered once: a mark offered late tells one that has already ended.

@@ -13,28 +13,60 @@ pub const CALL_VARIABLE: &str = "BMO_DISCORD_PERSON_CALL";
 /// The variable naming the account's own folder on the node, the one the run's answer stands in.
 pub const FOLDER_VARIABLE: &str = "BMO_DISCORD_PERSON_FOLDER";
 
-/// One call: what to do, whose token does it, and the REST address to call it on.
+/// One call: what to do, the person's sign-in, the REST address to call it on and the socket to read on.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonCall {
   pub act: PersonAct,
-  /// The person's own account token. It is the whole credential, so it is handed with each call and kept
-  /// nowhere.
-  pub token: String,
+  /// The person's own sign-in, as their secret holds it: the login account and its password, with the code
+  /// Discord last asked for, or a token they set themselves. It is handed with each call and kept nowhere but the
+  /// session the node keeps for the account (docs/people.md, 「The credential」).
+  pub sign_in: SignIn,
   /// The REST address every call goes to: Discord's own, or the one the deployment names in its place.
   pub api: String,
+  /// The socket address the resident reads the account on: Discord's own, or the one the deployment names.
+  #[serde(default)]
+  pub socket: String,
   /// The client name every call is made as, which is the name the bot account's socket names itself with.
   pub client: String,
 }
 
 impl std::fmt::Debug for PersonCall {
-  // The token never reaches a log, even through a debug print.
+  // The sign-in never reaches a log, even through a debug print.
   fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     formatter
       .debug_struct("PersonCall")
       .field("act", &self.act)
       .field("api", &self.api)
       .finish_non_exhaustive()
+  }
+}
+
+/// A person's sign-in, field by field as the secret `discord-sign-in` holds it. Every field is optional: a
+/// person sets their login account and password, and the code once Discord asks for one; a token set in the
+/// secret stands for itself and nothing is signed in for it.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignIn {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub email: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub password: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub code: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub token: Option<String>,
+}
+
+impl std::fmt::Debug for SignIn {
+  fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    formatter
+      .debug_struct("SignIn")
+      .field("email", &self.email.is_some())
+      .field("password", &self.password.is_some())
+      .field("code", &self.code.is_some())
+      .field("token", &self.token.is_some())
+      .finish()
   }
 }
 
@@ -70,6 +102,15 @@ pub enum PersonAct {
   /// The one-to-one with the account the id names: the channel that stands, else one opened with no line.
   #[serde(rename_all = "camelCase")]
   Open { user: String },
+  /// What the resident read since the last pump: the resident started where none runs, the lines the service
+  /// handed over by the last pump let go, and the lines read since taken, waiting a while for one to come.
+  #[serde(rename_all = "camelCase")]
+  Pump {
+    #[serde(default)]
+    taken: Vec<String>,
+  },
+  /// The resident told to stand down, the account no longer being read on this node.
+  Stop,
 }
 
 impl PersonAct {
@@ -115,6 +156,42 @@ pub enum Done {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
   },
+  /// The lines the resident read, oldest first, and how the resident stands: whether its socket is connected,
+  /// why not where it is not, and the Discord account it reads as.
+  #[serde(rename_all = "camelCase")]
+  Heard {
+    lines: Vec<HeardLine>,
+    connected: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    user: Option<String>,
+  },
+  /// The resident was told to stand down.
+  Stopped,
+}
+
+/// One line the resident read on the account's socket: the name it is kept under until the service lets it go,
+/// whether it was said or changed, the message as Discord's socket gave it, the account the resident reads as,
+/// and the people the channel is with, as the account's own channel list names them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeardLine {
+  pub name: String,
+  pub kind: HeardKind,
+  pub message: serde_json::Value,
+  #[serde(default)]
+  pub account: String,
+  #[serde(default)]
+  pub recipients: Vec<serde_json::Value>,
+}
+
+/// Whether a line was said or changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HeardKind {
+  Created,
+  Edited,
 }
 
 /// One person the account can write to: their account, the name the person knows them by, and the channel that
