@@ -136,6 +136,18 @@ pub struct Policy {
   pub numbering: NumberingPolicy,
   pub dialect: DialectPolicy,
   pub people: PeoplePolicy,
+  pub node_caller: NodeCallerPolicy,
+}
+
+/// How a deployment readies the person road: paths under the data root, and the caller's name.
+#[derive(Deserialize)]
+pub struct NodeCallerPolicy {
+  pub name: String,
+  pub token_file: String,
+  pub callers_folder: String,
+  pub node_config: String,
+  pub env_file: String,
+  pub node_unit: String,
 }
 
 /// The words of a template with its `{marks}` filled; a mark it is not given stays as it is written.

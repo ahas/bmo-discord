@@ -33,9 +33,8 @@ name = "discord.route"
 file = "env/discord-route.token"
 
 # The caller token this provider presents to the node service, where a person's calls and the reading of their
-# account run on their node (docs/people.md); the node service's configuration keeps the same file under
-# [callers.discord], with personal_nodes = true, so every personal node names this provider among its callers as
-# it joins.
+# account run on their node (docs/people.md); each deployment's node-caller step declares it to the node service
+# in env/node-callers/discord.toml, with personal_nodes = true, and makes it where the install did not.
 [[token]]
 name = "discord.node-caller"
 file = "env/discord-node.token"

@@ -130,3 +130,14 @@ token_refused = "Discord will not take this account's token, or will not let it 
 discord_refused = "Discord refused the call ({status}): {said}"
 discord_failed = "Discord could not be reached, or answered a failure of its own: {why}"
 rate_limited = "Discord rate-limited this account for {seconds} seconds: {said}"
+
+# How a deployment readies the person road (docs/people.md, 「Standing up the road」): the paths
+# under the data root the deployment's step writes where they do not stand, the caller name it declares itself to
+# the node service as, and the node service's unit restarted once a declaration is newly laid.
+[node_caller]
+name = "discord"
+token_file = "env/discord-node.token"
+callers_folder = "env/node-callers"
+node_config = "env/node.toml"
+env_file = "env/discord.env"
+node_unit = "bmo-node.service"

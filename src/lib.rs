@@ -5,6 +5,7 @@ pub mod config;
 pub mod dialect;
 pub mod env_file;
 pub mod hearing;
+pub mod node_caller;
 pub mod pace;
 pub mod people;
 pub mod person_call;

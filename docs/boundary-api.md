@@ -178,8 +178,8 @@ none of them holds the bot account and the owner's account alone:
 | `BMO_DISCORD_PEOPLE_SECRETS` | service | the folder the people's own secret space stands under: one person's sign-in (a login and password, or a token) is `users/<account>/discord-sign-in` within it |
 | `BMO_DISCORD_PERSON_DIR` | service | the folder the release's node programs stand in; its own `person/` beside `bin/` where unset |
 
-The caller token is the node service's to be given: it is registered there as a caller with `personal_nodes`, and
-`discord` is added to the callers of every personal node whose owner is to have a road here. Until that wiring
+The caller token and the three lines are readied by the deployment itself, which also declares the caller to the
+node service in its callers' folder with `personal_nodes` (`docs/people.md`, 「Standing up the road」). Until that
 stands the provider attaches no person's account, and a call carrying one is refused before anything is asked.
 
 No setting stands up the `own-account` mode: it is on an account made for the agent and declared
@@ -202,7 +202,8 @@ This provider's own:
 
 ## Commands
 
-The service's binary, `bmo-discord`, has two verbs: `serve` runs the service, and `health` answers 0 once the
+The service's binary, `bmo-discord`, has three verbs: `node-caller --data-root <dir>` readies the person road
+as a deployment's step (`docs/people.md`, 「Standing up the road」), `serve` runs the service, and `health` answers 0 once the
 running service's own `GET /health` says ready, for the deployment's health check. Where the ready answer
 carries a reason, such as a provider with no Discord application, `health` prints it on one line. It answers 1,
 with the reason, where the service does not answer or answers not ready.

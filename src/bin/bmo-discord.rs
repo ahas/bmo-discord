@@ -1,4 +1,5 @@
-//! The service's binary (docs/boundary-api.md, 「Commands」): `serve` answers the provider's routes and the
+//! The service's binary (docs/boundary-api.md, 「Commands」): `node-caller` readies the person road as a
+//! deployment's step, `serve` answers the provider's routes and the
 //! gateway's hand-overs until the unit tells it to stop, and `health` ends 0 only where the served service
 //! answers ready, which a deployment waits on. Both read the environment the deployment's env file supplies.
 
@@ -30,6 +31,13 @@ enum Command {
   Serve,
   /// Whether the served service answers ready: exit code 0 where it does, 1 where it does not.
   Health,
+  /// The person road readied under the data root, as a deployment's step: the caller token, the caller's
+  /// declaration to the node service and the env file's lines, each where it is missing.
+  NodeCaller {
+    /// The data root, `~/` standing for the home.
+    #[arg(long)]
+    data_root: String,
+  },
 }
 
 // The stop the served routes answer to: the signal the unit sends, either of them once.
@@ -135,6 +143,36 @@ async fn health() -> Result<(), String> {
   }
 }
 
+/// The person road readied; a declaration newly laid restarts the node service where it runs, so it takes the
+/// caller up now rather than at its own next start.
+async fn node_caller(data_root: &str) -> Result<(), String> {
+  let readied = bmo_discord::node_caller::ready(&bmo_discord::node_caller::data_root(data_root))?;
+
+  for line in &readied.said {
+    println!("bmo-discord: {line}");
+  }
+
+  if readied.declared {
+    let unit = &bmo_discord::policy::POLICY.node_caller.node_unit;
+    let restarted = tokio::process::Command::new("systemctl")
+      .args(["--user", "try-restart", unit.as_str()])
+      .status()
+      .await;
+
+    match restarted {
+      Ok(status) if status.success() => println!("bmo-discord: {unit} is restarted where it ran"),
+      Ok(status) => {
+        println!("bmo-discord: {unit} was not restarted ({status}); it takes the caller at its next start")
+      }
+      Err(why) => {
+        println!("bmo-discord: {unit} was not restarted ({why}); it takes the caller at its next start")
+      }
+    }
+  }
+
+  Ok(())
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
   let cli = Cli::parse();
@@ -142,6 +180,7 @@ async fn main() -> ExitCode {
   let ended = match cli.command {
     Command::Serve => serve().await,
     Command::Health => health().await,
+    Command::NodeCaller { data_root } => node_caller(&data_root).await,
   };
 
   match ended {

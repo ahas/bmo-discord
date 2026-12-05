@@ -53,6 +53,14 @@ units = ["deploy/*.service"]
 # Answers 0 once the service's own /health says ready, in the environment the release links.
 health = "set -a; . ~/.local/share/bmo-discord/deploy/discord.env; ~/.local/share/bmo-discord/deploy/bin/bmo-discord health"
 
+# The person road readied from the release before it goes live: the caller token, the caller's declaration in the
+# node service's callers' folder and the env file's lines, each where it is missing (docs/people.md,
+# 「Standing up the road」).
+[[deploy.step]]
+id = "node-caller"
+phase = "before-flip"
+command = "bin/bmo-discord node-caller --data-root ~/.local/share/bmo/data"
+
 # The gateway's packages, laid on the building machine from the lock and copied into the release, where its unit
 # runs it.
 [[build.step]]

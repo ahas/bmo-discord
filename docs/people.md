@@ -198,20 +198,23 @@ flowchart LR
 
 The road stands on a provider the receiving side lists as one of its roads — that side's own configuration naming
 this service's address and the bearer its routes take (`docs/boundary-api.md`, 「Configuration」) — and on the node
-service, which a caller reaches only as itself and only for the nodes a person owns. Standing the road up on a
-machine is four steps, in this order:
+service, which a caller reaches only as itself and only for the nodes a person owns. Each deployment stands it up
+itself, before the release goes live, by `bmo-discord node-caller` (the `node-caller` step of `testbed.toml`), each
+part only where it is missing, so a value set by hand stays:
 
-1. A caller token for this provider beside the node service's, and a table for it in the node service's
-   configuration naming that token file and `personal_nodes`, so it may run a command and move a file on a
-   person's own node and no other's.
-2. `discord` added to the callers of every personal node whose owner is to have a road here.
-3. This provider's env file given the node address, the token file and the people's secret space, and the
-   service restarted.
+1. A caller token for this provider, `env/discord-node.token` under the data root.
+2. The caller's declaration in the node service's callers' folder, `env/node-callers/discord.toml`, naming that
+   token file and `personal_nodes`. The node service adds a newly declared caller once to every personal node it
+   lists, and every personal node that joins later names it (the node service's `docs/nodes.md`, 「A node's
+   callers」); a declaration newly laid restarts the node service where it runs, so it takes it up at once.
+3. This provider's env file given the node address read off the node service's configuration, the token file and
+   the people's secret space; the release then restarts with them.
 4. Each person's messenger account set in the console: the node, and the account's login, password and code.
    The administrator's own account is set the same way, on his own node.
 
 Where any of the first three is missing the provider attaches no person's account, and a call carrying one is
-refused as bmo-chat refuses it; the bot account and the owner's road are untouched.
+refused as bmo-chat refuses it; the bot account and the owner's road are untouched. The node program's tests
+aside, `tests/node_caller.rs` holds the readying.
 
 ## Tests
 
