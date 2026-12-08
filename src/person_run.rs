@@ -7,7 +7,7 @@
 //! (`person_resident`).
 //!
 //! Every request is the endpoint Discord documents for a client acting as its own account, with the account's
-//! token bare in the authorization header (docs/discord.md, 「The owner's account」) and nothing of the service
+//! token bare in the authorization header, as Discord takes a user token, and nothing of the service
 //! around it, so what leaves a person's machine reads off Discord's own page.
 
 use std::path::{Path, PathBuf};

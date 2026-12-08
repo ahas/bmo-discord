@@ -1,7 +1,6 @@
 // Typing and presence against a stand-in Discord and a stand-in service (docs/discord.md, 「Typing and
-// presence」): a typing start told as a ten-second mark in a numbered room and never of the bot account or of
-// this provider's own typing through the owner's account, a typing send for another account refused, the
-// identify asking for presence only where it is granted, a fresh session's guilds told as a whole list with
+// presence」): a typing start told as a ten-second mark in a numbered room and never of the bot account, a
+// typing send in a person's voice or for another account refused, the identify asking for presence only where it is granted, a fresh session's guilds told as a whole list with
 // Discord's states mapped, and each person told beside the rooms they stand in.
 
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
@@ -13,7 +12,6 @@ import { Refusal } from "../src/chat";
 import { botAccount, discordConfig } from "../src/config";
 import { identifyFrame } from "../src/events";
 import { holdChatMachine } from "../src/machine";
-import { confirmOwner } from "../src/owner";
 import { PresenceBook } from "../src/presence";
 import { discordKey, discordProvider, handleTyping, presenceInRooms } from "../src/provider";
 import { Service } from "../src/seam";
@@ -24,9 +22,7 @@ import type { HeldPresence } from "../src/presence";
 import type { DiscordConfig } from "../src/config";
 import type { TypingMark } from "../src/chat";
 
-const ownerId = "1001";
 const botId = "2002";
-const ownerToken = `${btoa(ownerId)}.example.owner`;
 const botToken = `${btoa(botId)}.example.bot`;
 const channelId = "555";
 const guildId = "777";
@@ -40,10 +36,6 @@ const discord = Bun.serve({
   port: 0,
   fetch(request) {
     const path = new URL(request.url).pathname;
-
-    if (path === "/users/@me") {
-      return Response.json({ id: ownerId });
-    }
 
     if (request.method === "POST" && path === `/channels/${channelId}/typing`) {
       typed.push(request.headers.get("authorization"));
@@ -99,18 +91,12 @@ beforeAll(async () => {
   Object.assign(process.env, {
     BMO_DISCORD_API_URL: `http://127.0.0.1:${discord.port}`,
     BMO_DISCORD_TOKEN: botToken,
-    BMO_DISCORD_OWNER_ID: ownerId,
-    BMO_DISCORD_OWNER_TOKEN: ownerToken,
-    BMO_DISCORD_OWNER_PACE_MS: "0",
     BMO_DISCORD_SENDER_NAME: "tester",
     BMO_DISCORD_CLIENT_NAME: "tester-client",
   });
-  delete process.env.BMO_DISCORD_OWNER_CHANNEL;
   holdChatMachine({ archive: store });
   chatId = await store.providerNumbers().providerChatId(discordKey, channelId, "");
-  await store.chats().markOwnerHeard(discordKey, chatId);
   await store.chats().setRoomGuild(discordKey, chatId, guildId);
-  await confirmOwner(config());
 });
 
 beforeEach(() => {
@@ -135,18 +121,12 @@ test("a typing start is told as a ten-second mark in a numbered room, never of t
   expect(marks).toEqual([{ via: discordKey, roomId: chatId, personId: personId ?? -1, on: true, lastsMs: 10_000 }]);
 });
 
-test("the owner's typing start is passed over within a mark's life of this provider typing through his account", async () => {
-  await discordProvider.send({ roomId: chatId, kind: "typing", fields: { on: true }, mode: "human-reader" });
+test("a typing send in a person's voice is refused and types nowhere: the bot account alone types here", async () => {
+  const send = discordProvider.send({ roomId: chatId, kind: "typing", fields: { on: true }, mode: "human-reader" });
 
-  expect(typed).toEqual([ownerToken]);
-
-  const now = Date.now();
-
-  await handleTyping(road(), { channelId, guildId, userId: ownerId }, now);
-  expect(marks).toHaveLength(0);
-
-  await handleTyping(road(), { channelId, guildId, userId: ownerId }, now + 10_001);
-  expect(marks.map((mark) => mark.personId)).toEqual([await store.providerNumbers().knownSenderId(discordKey, ownerId) ?? -1]);
+  await expect(send).rejects.toBeInstanceOf(Refusal);
+  await expect(send).rejects.toMatchObject({ code: "platform" });
+  expect(typed).toHaveLength(0);
 });
 
 test("a typing send for another account is refused and types nowhere", async () => {

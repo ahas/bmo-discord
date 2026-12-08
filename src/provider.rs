@@ -33,7 +33,6 @@ pub const KEY: &str = "discord";
 const ACCOUNT_WAY_NODE: &str = "node";
 
 const BOT_TOKEN_MISSING: &str = "BMO_DISCORD_TOKEN not set";
-const OWNER_UNANSWERED: &str = "the gateway has not said whether the owner's account is confirmed";
 const HEARING_UNANSWERED: &str = "the gateway has not said what its socket hears";
 const GATEWAY_UNANSWERED: &str = "the gateway has not answered yet";
 const GATEWAY_NOT_READY: &str = "the gateway is not ready";
@@ -60,8 +59,6 @@ pub struct DiscordProvider {
   people: Option<Arc<PersonRoad>>,
   /// The gateway's last answer about its health.
   gateway_health: Arc<RwLock<GatewayHeard>>,
-  /// Why the owner's account is not confirmed, from the gateway's last answer; none once it is.
-  owner_unconfirmed: Arc<RwLock<Option<String>>>,
   /// What the bot account's socket hears beside messages, from the gateway's last answer.
   hearing: Arc<RwLock<Hearing>>,
   watching: Mutex<Option<JoinHandle<()>>>,
@@ -77,7 +74,6 @@ impl DiscordProvider {
       dialect: DiscordMarkdown::new(),
       gateway,
       gateway_health: Arc::new(RwLock::new(GatewayHeard::Unasked)),
-      owner_unconfirmed: Arc::new(RwLock::new(Some(OWNER_UNANSWERED.to_owned()))),
       hearing: Arc::new(RwLock::new(Hearing::neither(HEARING_UNANSWERED))),
       watching: Mutex::new(None),
       reading: Mutex::new(None),
@@ -135,12 +131,6 @@ impl DiscordProvider {
     }
   }
 
-  /// Whether a send naming no messenger account names the owner's account, the one person's account the
-  /// deployment holds itself while no person road stands.
-  fn owners(&self, request: &ChatSendRequest) -> bool {
-    self.people.is_none() && request.account_id.is_some() && request.account_id == self.config.owner_account
-  }
-
   /// Where the provider is not configured, the missing setting and every mode down for it, as health says
   /// them beside a ready answer; none where it is configured.
   fn unconfigured(&self) -> Option<String> {
@@ -153,37 +143,6 @@ impl DiscordProvider {
       .collect();
 
     Some(format!("not configured: {missing}; the {} modes are down", down.join(", ")))
-  }
-
-  /// What the owner's account waits on: the bot account's setting first, since what the owner's account says
-  /// is read back on the bot's socket, then the gateway's confirmation of the account.
-  fn owner_missing(&self) -> Option<String> {
-    self.bot_missing().or_else(|| {
-      self
-        .owner_unconfirmed
-        .read()
-        .map_or_else(|_| Some(OWNER_UNANSWERED.to_owned()), |held| held.clone())
-    })
-  }
-
-  /// Asks the gateway whether it has confirmed the owner's account, and holds the answer the owner's account
-  /// modes stand on. A gateway that does not answer leaves them waiting on it.
-  pub async fn read_owner_account(&self) {
-    Self::hold_owner_account(&self.gateway, &self.owner_unconfirmed).await;
-  }
-
-  async fn hold_owner_account(gateway: &Gateway, held: &RwLock<Option<String>>) {
-    let answer = gateway.owner_account().await.map_or_else(
-      |why| Some(format!("the gateway does not answer about the owner's account: {why}")),
-      |answer| {
-        (!answer.ready)
-          .then(|| answer.reason.unwrap_or_else(|| "the owner's account is not confirmed".to_owned()))
-      },
-    );
-
-    if let Ok(mut held) = held.write() {
-      *held = answer;
-    }
   }
 
   /// Asks the gateway what its socket hears, and holds the answer `peopleTyping` and `presence` stand on.
@@ -213,17 +172,17 @@ impl DiscordProvider {
     }
   }
 
-  /// What the two voices a person's own account speaks with wait on. Where a road stands they wait on the bot
-  /// account alone, since the road carries them from the person's own node and the bot's socket is what reads
-  /// every room; where none stands they wait on the owner's account, the only one of these the provider holds.
-  /// A voice the road can carry but this call's account cannot is refused at the call, not here: whose account a
-  /// call speaks through is the call's, not the declaration's.
+  /// What the two voices a person's own account speaks with wait on: the person road, which carries them from
+  /// each person's own node, the administrator's as anyone's, and then the bot account, since the bot's socket is
+  /// what reads every room. The provider holds no person's account of its own. A voice the road can carry but
+  /// this call's account cannot is refused at the call, not here: whose account a call speaks through is the
+  /// call's, not the declaration's.
   fn person_voice_missing(&self) -> Option<String> {
-    if self.people.is_some() {
-      return self.bot_missing();
+    if self.people.is_none() {
+      return Some(POLICY.people.person_road.clone());
     }
 
-    self.owner_missing()
+    self.bot_missing()
   }
 
   /// A mode standing on its account: active where it waits on nothing, and waiting on what it does, said by
@@ -358,18 +317,15 @@ impl ChatProvider for DiscordProvider {
     (!self.config.bot_token).then(|| BOT_TOKEN_MISSING.to_owned())
   }
 
-  /// The gateway reads the bot account's rooms; the service keeps asking it whether it is ready, whether it has
-  /// confirmed the owner's account, and what its socket hears, and reads people's own accounts on their nodes
-  /// where the person road stands.
+  /// The gateway reads the bot account's rooms; the service keeps asking it whether it is ready and what its
+  /// socket hears, and reads people's own accounts on their nodes where the person road stands.
   async fn start(&self, receiver: Arc<dyn ChatReceiver>) -> Result<(), ChatFailure> {
     let gateway = self.gateway.clone();
     let health = self.gateway_health.clone();
-    let owner = self.owner_unconfirmed.clone();
     let hearing = self.hearing.clone();
     let watching = tokio::spawn(async move {
       loop {
         Self::hold_gateway_health(&gateway, &health).await;
-        Self::hold_owner_account(&gateway, &owner).await;
         Self::hold_hearing(&gateway, &hearing).await;
 
         tokio::time::sleep(HEALTH_EVERY).await;
@@ -428,8 +384,7 @@ impl ChatProvider for DiscordProvider {
   }
 
   /// The bot account's mode stands on its token, read as the service starts, and on the gateway not answering
-  /// that Discord has not accepted it; the owner's account's on the bot account's and on the gateway's
-  /// confirmation of it, both read as the service runs.
+  /// that Discord has not accepted it; a person's own account's on the person road and on the bot account's.
   fn modes(&self) -> Vec<ChatReadMode> {
     let person = self.person_voice_missing();
 
@@ -438,9 +393,9 @@ impl ChatProvider for DiscordProvider {
       // MESSAGE_CONTENT intent, which is privileged: an application that has not been given it is refused at
       // the gateway rather than quietly handed empty messages. An answer can be pinned to what it delivered.
       Self::account_mode(ChatVoice::BotAccount, self.bot_missing().as_deref(), true),
-      // The owner's own account, and every person's own account the road reaches, sending in their own words and
-      // in the agent's behind its prefix. Neither reads anything of its own, so nothing they delivered can be
-      // answered pinned.
+      // Every person's own account the road reaches, the administrator's as anyone's, sending in their own words
+      // and in the agent's behind its prefix. What they read is handed over through the bot account's socket or
+      // the person's resident, never pinned to this voice, so nothing they delivered can be answered pinned.
       Self::account_mode(ChatVoice::HumanReader, person.as_deref(), false),
       Self::account_mode(ChatVoice::HumanAvatar, person.as_deref(), false),
       Self::own_account_mode(),
@@ -638,13 +593,10 @@ impl ChatProvider for DiscordProvider {
       return self.send_as_person(&request, messenger).await;
     }
 
-    // A send in a person's voice that names no messenger account goes out in the owner's account only where it
-    // names his account and no person road stands, the road attaching his account as anyone's otherwise; any
-    // other is refused, since the owner's road never speaks for an account it is not (bmo-chat's
-    // docs/contract.md, "The account a call is for"). One naming no account at all the base has refused already.
-    if matches!(request.mode, Some(ChatVoice::HumanReader | ChatVoice::HumanAvatar))
-      && !self.owners(&request)
-    {
+    // A send in a person's voice that names no messenger account is refused: a person's own account speaks only
+    // through the messenger account that is theirs, on their own node, and no other account, the deployment's
+    // own among them, speaks in its place (bmo-chat's docs/contract.md, "The account a call is for").
+    if matches!(request.mode, Some(ChatVoice::HumanReader | ChatVoice::HumanAvatar)) {
       return Ok(ChatSendResult::Refused(ChatRefusal::AccountUnavailable {
         label: self.label().to_owned(),
         detail: POLICY.people.messenger_unnamed.clone(),

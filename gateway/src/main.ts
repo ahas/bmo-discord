@@ -205,12 +205,6 @@ async function answer(request: Request): Promise<Response> {
     return Response.json({ ...discordProvider.health(), version });
   }
 
-  if (request.method === "GET" && path === "/owner-account") {
-    const owner = discordProvider.ownerAccount();
-
-    return Response.json({ ready: owner.confirmed, reason: owner.reason, version });
-  }
-
   if (request.method === "GET" && path === "/hearing") {
     return Response.json(discordProvider.hearing());
   }

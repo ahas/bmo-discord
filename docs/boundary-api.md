@@ -10,8 +10,8 @@ The provider is two processes of one repository:
 - **the service**, the Rust package at the root. It is the chat provider bmo-chat's contract describes: it
   declares the provider, runs the `discord-markdown` dialect, serves the protocol's provider routes and hands
   what its rooms say to the receiver. It is the only process another unit talks to.
-- **the gateway**, the bun package in `gateway/`. It holds the bot account's gateway socket and the owner's
-  account's token, and makes every REST call to Discord: it reads the rooms, performs the sends, answers the
+- **the gateway**, the bun package in `gateway/`. It holds the bot account's gateway socket, the one account it
+  holds, and makes every REST call to Discord: it reads the rooms, performs the sends, answers the
   room questions, lists a room's members and keeps the provider's own numbers (`docs/discord.md`,
   「Numbering」). Only the service calls it, over the loopback.
 
@@ -19,7 +19,7 @@ The provider is two processes of one repository:
 flowchart LR
   Rx[the receiving side] -->|provider routes| S[service]
   S -->|messages, typing marks, presence| Rx
-  S -->|seam: health, hearing, sends, rooms, owner, numbers| G[gateway]
+  S -->|seam: health, hearing, sends, rooms, numbers| G[gateway]
   G -->|seam: messages, typing marks, presence| S
   G -->|gateway socket, REST| DC[Discord]
   S -->|target, runs, file| N[node service]
@@ -113,7 +113,6 @@ one. A failure is answered with the protocol's error shape.
 | `GET /rooms/{roomId}` | | the protocol's `ProviderRoom`, its `modes` the voices whose account answers the room; the service keeps those its declaration has active. 404 `not-found` where the number is not this provider's |
 | `GET /rooms/{roomId}/members` | | the protocol's `ChatMembers`: `members`, each `person`, `name` and `statusMessage` (`docs/discord.md`, 「The members of a room」). 404 `not-found` with the reason where the gateway holds no members of the room |
 | `GET /people/{personId}/private-room` | | the protocol's `ProviderPrivateRoom`: `roomId` (number or null), the person's one-to-one with the bot account |
-| `GET /owner-account` | | the protocol's `ChatHealth` read for the owner's account: `ready` once the gateway has confirmed it with Discord, `reason` why not, and `version` |
 | `GET /hearing` | | what the bot account's socket hears beside messages: `peopleTyping` and `presence`, each `heard` (boolean) and `reason` (string or null) |
 | `GET /rooms/{roomId}/channel` | query `messageId` (optional) | the person road's numbers: `channelId`, `personAccount` and `messageId` (`docs/api.md`, 「A person's account」). 404 `not-found` where the number is not one of this provider's rooms |
 | `POST /people` | `users`, `numbers` | `people`, each `user` and `number`: the number of each account named, given on first sight, and the account behind each number named |
@@ -149,8 +148,6 @@ The platform's own, kept as they have always been named:
 | Variable | Read by | Meaning |
 |---|---|---|
 | `BMO_DISCORD_TOKEN` | both | the application's bot token; the `bot-account` mode is inactive without it |
-| `BMO_DISCORD_OWNER_ID` | gateway | the owner's Discord account id, so the owner's words are filed under the owner's number; the owner's account is confirmed only as this account |
-| `BMO_DISCORD_OWNER_CHANNEL` | gateway | the DM channel that is the owner's one-to-one with the agent, his private room; a channel says it is a DM, never whose |
 | `BMO_DISCORD_STICKERS` | gateway | the agent's stickers as `emoji:id` pairs separated by commas; a sticker asked for by an emoji not paired is refused |
 
 Without `BMO_DISCORD_TOKEN` the provider is not configured and says so, and every mode stays down. That is a
@@ -158,19 +155,9 @@ deployment with no Discord application, not a failing one: both processes serve,
 naming the missing setting and the modes that are down (`docs/api.md`, 「Health」). A token that is set but that
 Discord rejects is a failing deployment, and health answers not ready.
 
-The owner's account, which the `human-reader` and `human-avatar` modes send through (`docs/discord.md`, 「The
-owner's account」). An operator who stands them up sets the owner's token and id beside the bot token, and the
-gateway confirms the account with Discord before either mode stands; the pace is optional:
-
-| Variable | Read by | Meaning |
-|---|---|---|
-| `BMO_DISCORD_OWNER_ACCOUNT` | service | the owner's account number on the receiving side; a send in a person's voice naming it goes out through the owner's account while no person road stands, and none does while it is unset |
-| `BMO_DISCORD_OWNER_TOKEN` | gateway | the owner's own user token; the owner's account modes are inactive until the gateway has confirmed with Discord that it is the account `BMO_DISCORD_OWNER_ID` names |
-| `BMO_DISCORD_OWNER_PACE_MS` | gateway | the least time, in milliseconds, between one call on the owner's account ending and the next starting; `owner_pace_ms` in `policy/discord.toml` where unset |
-
-The person road, which reaches every other person's own account on their own node
+The person road, which reaches every person's own account on their own node, the same way for every person
 (`docs/people.md`, 「Standing up the road」). These three stand it up or none of it does, and a deployment with
-none of them holds the bot account and the owner's account alone:
+none of them holds the bot account alone; no person's account or token is part of this configuration:
 
 | Variable | Read by | Meaning |
 |---|---|---|
@@ -241,9 +228,10 @@ to take up:
   authority numbers a provider's rooms, people and messages whichever road came to it first.
 - **bmo-chat's contract says a platform whose terms forbid automating a person's account declares
   `human-avatar` `unsupported`.** Discord's terms do forbid it, and this provider declares `human-avatar` and
-  `human-reader` on the owner's account all the same, standing on his own settings, because the owner has
-  decided to run his own account here at his own risk. The contract's sentence leaves no room for a person who
-  accepts that risk for his own account; until it does, this provider departs from it on that point alone.
+  `human-reader` all the same, run in each person's own account on their own node with their own sign-in, for a
+  person who has chosen to run their own account here at their own risk. The contract's sentence leaves no room
+  for a person who accepts that risk for their own account; until it does, this provider departs from it on that
+  point alone.
 - **bmo-chat publishes no TypeScript client.** Its two Rust crates serve a Rust provider, and the gateway's
   protocol pieces (`gateway/src/chat.ts`) are written here from bmo-chat's `docs/contract.md` and
   `docs/protocol.md`. Until a TypeScript package is published, a change in those shapes is matched here by

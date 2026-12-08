@@ -107,14 +107,6 @@ function rustMethod(operation: Operation): string {
 `;
   }
 
-  if (operation.name === "ownerAccount") {
-    return `  /// Whether the gateway has confirmed the owner's account, and where it has not, why.
-  pub async fn owner_account(&self) -> Result<${operation.answer}, GatewayFailure> {
-    self.call(Method::${operation.method}, "${path}", None::<&()>).await
-  }
-`;
-  }
-
   if (operation.name === "hearing") {
     return `  /// What the bot account's socket hears beside messages: typing, and presence.
   pub async fn hearing(&self) -> Result<${operation.answer}, GatewayFailure> {

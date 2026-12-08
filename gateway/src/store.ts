@@ -1,12 +1,11 @@
 // The provider's own numbers (docs/discord.md, 「Numbering」): a Discord id is a snowflake, larger than a
 // number holds exactly, so every channel, person and message is given a number here and the snowflake stays a
-// string. The store also keeps which messages have been handed over, so a message two sockets read goes once,
-// the voice each room is answered by, the one person of each DM channel, the rooms the owner has been heard in,
-// the messages sent through the owner's account, the guild of each guild channel, every person heard writing in
-// each room, the one-to-ones that are one person's own, the Discord accounts the person road speaks through and
-// the messages that went out through them (docs/people.md, 「Numbers」); beside it, in the same folder, the
-// avatar's learnt marks (`avatar.ts`). It is this provider's alone, so the provider key each call names is
-// always this provider's.
+// string. The store also keeps which messages have been handed over, so a message two sockets read goes once, the
+// voice each room is answered by, the one person of each DM channel, the guild of each guild channel, every person
+// heard writing in each room, the one-to-ones that are one person's own, the Discord accounts the person road
+// speaks through and the messages that went out through them (docs/people.md, 「Numbers」); beside it, in the same
+// folder, the avatar's learnt marks (`avatar.ts`). It is this provider's alone, so the provider key each call names
+// is always this provider's.
 
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
@@ -77,19 +76,10 @@ const schema = `
     guild_id TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS guild_rooms_by_guild ON guild_rooms (guild_id);
-  CREATE TABLE IF NOT EXISTS owner_rooms (
-    chat_id INTEGER PRIMARY KEY
-  );
   CREATE TABLE IF NOT EXISTS room_writers (
     chat_id INTEGER NOT NULL,
     sender_id INTEGER NOT NULL,
     PRIMARY KEY (chat_id, sender_id)
-  );
-  CREATE TABLE IF NOT EXISTS owner_sends (
-    chat_id INTEGER NOT NULL,
-    native_id TEXT NOT NULL,
-    voice TEXT NOT NULL,
-    PRIMARY KEY (chat_id, native_id)
   );
   CREATE TABLE IF NOT EXISTS person_rooms (
     chat_id INTEGER PRIMARY KEY,
@@ -313,20 +303,6 @@ export class Store {
       // Takes the mark off again where the hand-over did not go, so the next socket offers it again.
       unmarkHandedOver,
 
-      // Writes down that a message went out through the owner's account, in this voice.
-      markOwnerSend: async (_provider: string, chatId: number, nativeId: string, voice: string): Promise<void> => {
-        db.query("INSERT INTO owner_sends (chat_id, native_id, voice) VALUES ($chatId, $nativeId, $voice) ON CONFLICT DO NOTHING")
-          .run({ chatId, nativeId, voice });
-      },
-
-      // The voice a message went out in through the owner's account, or null where it did not go out that way.
-      ownerSendVoice: async (_provider: string, chatId: number, nativeId: string): Promise<string | null> => {
-        const row = db.query("SELECT voice FROM owner_sends WHERE chat_id = $chatId AND native_id = $nativeId")
-          .get({ chatId, nativeId }) as { voice: string } | null;
-
-        return row?.voice ?? null;
-      },
-
       // Writes down that a message went out through a person's own account, in this voice.
       markPersonSend: async (_provider: string, chatId: number, nativeId: string, voice: string): Promise<void> => {
         db.query("INSERT INTO person_sends (chat_id, native_id, voice) VALUES ($chatId, $nativeId, $voice) ON CONFLICT DO NOTHING")
@@ -406,11 +382,6 @@ export class Store {
         (db.query("SELECT chat_id FROM guild_rooms WHERE guild_id = $guildId").all({ guildId }) as { chat_id: number }[])
           .map((row) => row.chat_id),
 
-      // Writes down that the owner's account has been heard in a room, which shows it is in the room.
-      markOwnerHeard: async (_provider: string, chatId: number): Promise<void> => {
-        db.query("INSERT INTO owner_rooms (chat_id) VALUES ($chatId) ON CONFLICT DO NOTHING").run({ chatId });
-      },
-
       // Writes down that a person was heard writing in a room.
       markWriter: async (_provider: string, chatId: number, senderId: number): Promise<void> => {
         db.query("INSERT INTO room_writers (chat_id, sender_id) VALUES ($chatId, $senderId) ON CONFLICT DO NOTHING")
@@ -423,10 +394,6 @@ export class Store {
           `SELECT people.user_id FROM room_writers JOIN people ON people.sender_id = room_writers.sender_id
             WHERE room_writers.chat_id = $chatId ORDER BY room_writers.rowid`,
         ).all({ chatId }) as { user_id: string }[]).map((row) => row.user_id),
-
-      // Whether the owner's account has been heard in a room.
-      ownerHeard: async (_provider: string, chatId: number): Promise<boolean> =>
-        db.query("SELECT 1 FROM owner_rooms WHERE chat_id = $chatId").get({ chatId }) !== null,
 
       // Writes down that a room is one person's own one-to-one, spoken through the account `account` and
       // private to `senderId`. A title of "" leaves the one that stands, and a person with no number leaves

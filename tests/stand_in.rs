@@ -13,8 +13,6 @@ pub const ROUTE_TOKEN: &str = "example-route-token";
 
 /// The person's account a road's tests act for, and the messenger account they set for it.
 pub const PERSON: i64 = 7;
-/// The owner's account number, `BMO_DISCORD_OWNER_ACCOUNT`.
-pub const OWNERS_ACCOUNT: i64 = 1;
 
 /// Serves `routes` on a free loopback port for as long as the test's runtime lives, and answers the port.
 pub async fn gateway(routes: Router) -> u16 {
@@ -115,7 +113,6 @@ pub fn provider_over(bot_token: bool, port: u16, people: Option<People>) -> Disc
     route_token: ROUTE_TOKEN.to_owned(),
     receiver_url: "http://127.0.0.1:3200".to_owned(),
     receiver_token: "example-receiver-token".to_owned(),
-    owner_account: Some(OWNERS_ACCOUNT),
   };
 
   DiscordProvider::new(config, Gateway::new(port, ROUTE_TOKEN))

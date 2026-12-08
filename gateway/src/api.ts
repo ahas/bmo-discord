@@ -111,13 +111,9 @@ export async function sendMessage(
   channelId: string,
   content: string,
   replyToId: string | null = null,
-  nonce: string | null = null,
 ): Promise<string | null> {
   return idOf(await call(api, "POST", `/channels/${channelId}/messages`, {
     content,
-    // The platform passes the nonce on with the message it makes, which is how the message is known as this
-    // provider's own when it comes back down the socket.
-    ...(nonce === null ? {} : { nonce }),
     // `fail_if_not_exists: false` is what keeps an answer from being refused whole because the
     // message it points at has been taken down: it goes out loose instead.
     ...(replyToId === null ? {} : { message_reference: { message_id: replyToId, fail_if_not_exists: false } }),

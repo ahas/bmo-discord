@@ -1,21 +1,19 @@
 //! The provider's declaration (docs/discord.md, 「The declaration」): the bot account's mode stands on its token,
-//! the two on the owner's account on the gateway having confirmed that account, `own-account` stands
+//! the two in a person's own account on the person road and the bot account, the same for every person and with
+//! no account standing in for one, `own-account` stands
 //! unsupported whatever is set, and `can` is the nine sends and `memberList` the policy lists, with no
 //! `roomList`.
 
 use std::collections::BTreeSet;
 
-use axum::Router;
-use axum::routing::get;
 use bmo_chat::{
   ChatAccountWay, ChatCapability, ChatMessengerAccount, ChatModeStanding, ChatProvider, ChatReadMode,
   ChatVoice,
 };
 use bmo_discord::policy::POLICY;
 use bmo_discord::provider::DiscordProvider;
-use serde_json::json;
 
-use crate::stand_in::{Road, closed_port, gateway, provider, provider_over};
+use crate::stand_in::{Road, closed_port, provider, provider_over};
 
 /// A port nothing answers on: the declaration's own tests call no gateway.
 const NO_GATEWAY: u16 = 9;
@@ -46,21 +44,14 @@ fn active(provider: &DiscordProvider) -> Vec<ChatVoice> {
     .collect()
 }
 
-/// The standing and the reason of the two modes on the owner's account, which always stand alike.
-fn owner_modes(provider: &DiscordProvider) -> (ChatModeStanding, Option<String>) {
+/// The standing and the reason of the two modes in a person's own account, which always stand alike.
+fn person_modes(provider: &DiscordProvider) -> (ChatModeStanding, Option<String>) {
   let reader = mode(provider, ChatVoice::HumanReader);
   let avatar = mode(provider, ChatVoice::HumanAvatar);
 
   assert_eq!((reader.standing, &reader.reason), (avatar.standing, &avatar.reason));
   assert!(!reader.can_reply_to && !avatar.can_reply_to);
   (reader.standing, reader.reason)
-}
-
-/// A stand-in gateway answering the owner's account as it is given.
-async fn owner_account(ready: bool, reason: Option<&'static str>) -> u16 {
-  let answer = json!({ "ready": ready, "reason": reason, "version": "0.0.0" });
-
-  gateway(Router::new().route("/owner-account", get(move || async move { axum::Json(answer) }))).await
 }
 
 #[test]
@@ -74,43 +65,25 @@ fn the_account_made_for_the_agent_is_unsupported_with_the_terms_as_reason() {
   }
 }
 
-#[tokio::test]
-async fn the_owner_account_modes_are_active_once_the_gateway_has_confirmed_the_account() {
-  let provider = provider(true, owner_account(true, None).await);
+#[test]
+fn the_person_voices_wait_on_the_person_road_with_its_reason() {
+  let provider = provider(true, NO_GATEWAY);
 
   assert_eq!(
-    owner_modes(&provider),
-    (
-      ChatModeStanding::Inactive,
-      Some("the gateway has not said whether the owner's account is confirmed".to_owned())
-    )
+    person_modes(&provider),
+    (ChatModeStanding::Inactive, Some(POLICY.people.person_road.clone()))
   );
-
-  provider.read_owner_account().await;
-
-  assert_eq!(owner_modes(&provider), (ChatModeStanding::Active, None));
-  assert_eq!(
-    active(&provider),
-    [ChatVoice::BotAccount, ChatVoice::HumanReader, ChatVoice::HumanAvatar]
-  );
+  assert_eq!(active(&provider), [ChatVoice::BotAccount]);
 }
 
 #[tokio::test]
-async fn the_owner_account_modes_wait_with_the_reason_while_the_account_is_not_confirmed() {
-  let unconfirmed = provider(true, owner_account(false, Some("BMO_DISCORD_OWNER_TOKEN not set")).await);
-  unconfirmed.read_owner_account().await;
+async fn the_person_voices_wait_on_the_bot_token_where_the_road_stands_without_it() {
+  let holding = Road::new("no-bot", Some("a-token-for-tests"), b"program");
+  let provider =
+    provider_over(false, NO_GATEWAY, Some(holding.people(closed_port(), "http://127.0.0.1:9")));
 
   assert_eq!(
-    owner_modes(&unconfirmed),
-    (ChatModeStanding::Inactive, Some("BMO_DISCORD_OWNER_TOKEN not set".to_owned()))
-  );
-  assert_eq!(active(&unconfirmed), [ChatVoice::BotAccount]);
-
-  let without_bot = provider(false, owner_account(true, None).await);
-  without_bot.read_owner_account().await;
-
-  assert_eq!(
-    owner_modes(&without_bot),
+    person_modes(&provider),
     (ChatModeStanding::Inactive, Some("BMO_DISCORD_TOKEN not set".to_owned()))
   );
 }
@@ -215,26 +188,21 @@ async fn no_person_road_declares_none_of_them() {
 }
 
 #[tokio::test]
-async fn the_two_voices_stand_with_the_road_though_no_owner_account_is_confirmed() {
+async fn the_two_voices_stand_with_the_road_and_the_bot_account_alone() {
   let holding = Road::new("voices", Some("a-token-for-tests"), b"program");
 
-  // The gateway asked about an owner's account it has never confirmed, and a road standing in its place.
   for (bot_token, people) in [(true, true), (false, true), (true, false)] {
     let provider = provider_over(
       bot_token,
       NO_GATEWAY,
       people.then(|| holding.people(closed_port(), "http://127.0.0.1:9")),
     );
-    let standing = mode(&provider, ChatVoice::HumanReader).standing;
+    let (standing, _) = person_modes(&provider);
 
     assert_eq!(
       standing,
       if bot_token && people { ChatModeStanding::Active } else { ChatModeStanding::Inactive },
-      "the voice stands where the bot account does and either an owner's account is confirmed or a road stands"
+      "the voice stands where the bot account does and the person road stands, for every person alike"
     );
   }
-
-  let unconfirmed = provider(true, owner_account(false, Some("the owner set no token")).await);
-
-  assert_eq!(owner_modes(&unconfirmed).0, ChatModeStanding::Inactive);
 }

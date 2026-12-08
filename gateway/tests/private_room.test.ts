@@ -1,6 +1,6 @@
-// A person's private room against a stand-in Discord (docs/api.md, 「Private rooms」): the owner's is the channel
-// the settings name, private to him before a line in it is heard; anyone else's is the DM the store wrote down
-// as theirs, private to them; and a person with none has none, with no conversation opened to answer.
+// A person's private room against a stand-in Discord (docs/api.md, 「Private rooms」): every person's is the DM
+// the store wrote down as theirs, private to them, with no person set apart by a setting; and a person with none
+// has none, with no conversation opened to answer.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -18,8 +18,6 @@ import type { DiscordRoad } from "../src/provider";
 
 const botId = "2002";
 const botToken = `${btoa(botId)}.example.bot`;
-const ownerId = "1001";
-const ownerChannel = "710";
 // Channels no other file of the run uses, since a run asks the platform about a channel once.
 const directChannel = "610";
 const person = "3003";
@@ -27,7 +25,6 @@ const stranger = "4004";
 
 const users: Record<string, Record<string, unknown>> = {
   [botId]: { id: botId, username: "agent-bot", global_name: null },
-  [ownerId]: { id: ownerId, username: "owner", global_name: null },
   [person]: { id: person, username: "person", global_name: "Person" },
 };
 
@@ -48,10 +45,6 @@ const discord = Bun.serve({
 
     if (path === `/channels/${directChannel}`) {
       return Response.json({ id: directChannel, type: 1, recipients: [users[person]] });
-    }
-
-    if (path === `/channels/${ownerChannel}`) {
-      return Response.json({ id: ownerChannel, type: 1, recipients: [users[ownerId]] });
     }
 
     return new Response("no route", { status: 404 });
@@ -102,28 +95,15 @@ beforeAll(() => {
     BMO_DISCORD_API_URL: `http://127.0.0.1:${discord.port}`,
     BMO_DISCORD_TOKEN: botToken,
     BMO_DISCORD_SENDER_NAME: "tester",
-    BMO_DISCORD_OWNER_ID: ownerId,
-    BMO_DISCORD_OWNER_CHANNEL: ownerChannel,
   });
-  delete process.env.BMO_DISCORD_OWNER_TOKEN;
   holdChatMachine({ archive: store });
 });
 
 afterAll(() => {
-  delete process.env.BMO_DISCORD_OWNER_ID;
-  delete process.env.BMO_DISCORD_OWNER_CHANNEL;
   void discord.stop(true);
   void service.stop(true);
   store.close();
   rmSync(folder, { recursive: true, force: true });
-});
-
-test("the owner's private room is the channel the settings name, private to him before a line is heard", async () => {
-  const room = await roomOf(ownerChannel);
-  const owner = await numberOf(ownerId);
-
-  expect(await discordProvider.privateRoom(owner)).toBe(room);
-  expect((await discordProvider.room(room))?.privateTo).toBe(owner);
 });
 
 test("a person's private room is the DM the store wrote down as theirs, and the room says it is", async () => {
@@ -137,7 +117,6 @@ test("a person's private room is the DM the store wrote down as theirs, and the 
     authorName: "Person",
     authorIsBot: false,
     text: "hello",
-    nonce: null,
     sentAt: 1_700_000_000_000,
     files: [],
   });

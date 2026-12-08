@@ -17,8 +17,6 @@ export interface NumberRange {
 export interface DiscordPolicy {
   can: string[];
   user_accounts: string;
-  owner_pace_ms: number;
-  owner_confirm_ms: number;
   typing_lasts_ms: number;
   presence_check_ms: number;
   presence_gather_ms: number;

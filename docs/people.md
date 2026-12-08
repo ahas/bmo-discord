@@ -1,12 +1,12 @@
 # A person's own account
 
-Every person speaks on Discord in their own account, connected from their own node. The deployment's own
-account is the bot's, whose socket reads every room it is in (`docs/discord.md`, 「The socket」), and the platform
-administrator's own account is the owner's road, which stands on the machine the service runs on — his node.
-Every person's own account, the administrator's among them, is reached through the node their messenger account
-names, by a program the service carries there: a run for each call, and a resident that reads the account. This document states that road; the routes and the configuration it stands
-on are `docs/boundary-api.md`. Discord's terms forbid automating a user account, and what that means for an
-account run here is 「Whose decision it is」.
+Every person speaks on Discord in their own account, connected from their own node. The deployment's own account is
+the bot's, whose socket reads every room it is in (`docs/discord.md`, 「The socket」). Every person's own account, the
+platform administrator's as anyone's, is reached the one same way: through the node their messenger account names,
+by a program the service carries there, a run for each call and a resident that reads the account. No person is set
+apart by a setting, and the provider holds no person's token of its own. This document states that road; the routes
+and the configuration it stands on are `docs/boundary-api.md`. Discord's terms forbid automating a user account, and
+what that means for an account run here is 「Whose decision it is」.
 
 ```mermaid
 flowchart LR
@@ -25,19 +25,22 @@ flowchart LR
 - **The provider attaches people's accounts where the person road is configured** (bmo-chat's
   `docs/contract.md`, "The account a call is for"). A call that carries a person's messenger account,
   `messengerAccount`, acts in that person's account and in no other: a send of words in their voice, a listing
-  of the people they can write to, a listing of the rooms they are in, and a one-to-one started for them; the owner's account among them, while the
-  road is configured. A call that carries none is the deployment's own account's, the bot's, and a send in a
-  person's voice that carries none is refused `account-unavailable` with the policy's `messenger_unnamed`, never
-  sent through the owner's road in that person's place. Where the road is not configured the provider attaches
-  none, bmo-chat refuses a call that carries one before the provider is asked, and a send in a person's voice
-  naming the account `BMO_DISCORD_OWNER_ACCOUNT` names goes out on the owner's road; one naming any other account is refused
-  the same way.
+  of the people they can write to, a listing of the rooms they are in, and a one-to-one started for them. A call
+  that carries none is the deployment's own account's, the bot's, and a send in a person's voice that carries none
+  is refused `account-unavailable` with the policy's `messenger_unnamed`, whoever the account it names: no other
+  account speaks in that person's place. Where the road is not configured the provider attaches none, bmo-chat
+  refuses a call that carries one before the provider is asked, and the two person voices are inactive.
+- **Who may act through a messenger account is not the provider's to decide.** The caller hands only the
+  messenger account the person set (bmo-chat's `docs/contract.md`, "The account a call is for"), and who may
+  reach what is judged above the provider, on the account service's relations of organisation, user and owner.
+  The provider acts in the account the call hands it and keeps no access rule of its own, for an administrator
+  or anyone.
 - **A person's Discord account is reached through a node of theirs alone.** The provider declares `accountWays`
   `node`, so a person's messenger account names the node it connects from, and the console offers that way
   alone. A call that hands `own` instead, or a node account that names no node, is refused `platform` with the
   policy's `person_node`, and nothing is tried.
 - **A node is never stood in for.** Every call runs on the node the messenger account names, never on another
-  node of the person's and never in the bot's or the owner's account; a call that cannot run there fails saying
+  node of the person's and never in the bot's account; a call that cannot run there fails saying
   why. The node service answers a run on a node whose resident program is not attached, or on a node reached
   over its own login alone, with its own refusal, which the call passes on.
 - **What a person's account does:** a send of words (`text`), a picture with its words (`photo`), several
@@ -48,8 +51,8 @@ flowchart LR
   refused `platform` with the policy's `person_verb`: a sticker, a reaction, a pin, an edit and the typing state.
   An account that is not the application's sends embeds and stickers only as the application's own, and a
   reaction or a pin carries no mark of whose it is; the typing state would cost a run on the node for a mark that
-  lapses in ten seconds. The deployment's own account and the owner's send no album, refused `platform` with the
-  policy's `bot_album`.
+  lapses in ten seconds. The deployment's own account sends no album, refused `platform` with the policy's
+  `bot_album`.
 - **What a person's account sends as files** (「What a run does」): every file goes as an attachment of the one
   message its words go in, never as an embed. A picture given by its web address is fetched by the service, named
   by the last part of the address with the extension its content type names where that part has none; an
@@ -66,15 +69,13 @@ flowchart LR
 
 ## Whose decision it is
 
-- **Discord's terms forbid automating a user account and can end the account for it**
-  (`policy/discord.toml`, the words the `own-account` mode answers with). The owner's account runs on his own
-  decision at his own risk (`docs/discord.md`, 「The owner's account」), and a person's account runs the same
-  way: it stands only where that person set their own sign-in on their own node, and it is their own account that
-  a refusal or a sanction would fall on. No setting, no agent and no other person stands a road up on an
-  account that is not theirs, and the provider holds no account nobody claimed.
+- **Discord's terms forbid automating a user account and can end the account for it** (`policy/discord.toml`, the
+  words the `own-account` mode answers with). A person's account, the administrator's as anyone's, stands only where
+  that person set their own sign-in on their own node, and it is their own account that a refusal or a sanction
+  would fall on. No setting, no agent and no other person stands a road up on an account that is not theirs, and the
+  provider holds no account nobody claimed.
 - **The person's own words are the point.** `human-reader` through a person's road is that person typing as
-  themselves on the other end; what the agent says through their account goes behind the agent's own mark, as
-  it does on the owner's road.
+  themselves on the other end; what the agent says through their account goes behind the agent's own mark.
 
 ## The program on the node
 
@@ -149,8 +150,8 @@ flowchart LR
   and no more than `writes_per_minute` of them run in a rolling minute (`people` in `policy/discord.toml`). A
   call that would break the gap waits for it under the account's lock rather than being refused. A listing and
   a start that finds the channel already open write nothing and keep no gap.
-- **The provider's own calls are untouched:** the bot account's socket and the owner's account's pace stand as
-  `docs/discord.md` states them, and a person's calls wait on neither.
+- **The provider's own calls are untouched:** the bot account's socket stands as `docs/discord.md` states it, and
+  a person's calls do not wait on it.
 
 ## Numbers
 
@@ -179,8 +180,7 @@ flowchart LR
 - **What a person's account wrote in a room the bot reads comes back like anybody's,** under that person's
   number, in the voice the socket delivers in. It is that person's own words unless it began with a mark the
   provider has learnt — in which case it is the agent's line, handed over under the room's `identity` in the
-  `human-avatar` mode with the tag left on, exactly as a line of the owner's account is (`docs/discord.md`,
-  「The owner's account」).
+  `human-avatar` mode with the tag left on (`docs/discord.md`, 「A person's voices」).
 - **The gateway is told, with each line, whose account it went out in.** The service hands the gateway the
   message Discord made, the voice it went in, the account id that message names as its author, and the mark an
   agent's line went behind: the gateway numbers the message, marks it as one this provider sent, writes the
@@ -190,8 +190,7 @@ flowchart LR
   than a stranger is, and a person's own words are never filed as the agent's.
 - **The word reaches the gateway after the line, not before it.** The socket can bring an account's first agent
   line back before the service has had the call's answer to hand on, and that one line is filed as its author's
-  own words — the same moment the owner's road answers by awaiting the echo of a nonce it sent with the line,
-  which the person road has none of, the call being made from another machine. The account and its mark stand
+  own words, the call being made from another machine. The account and its mark stand
   from then on, through a restart, so it is one line of one account, once.
 - **What a person's account wrote in one of its own one-to-ones comes back on its resident's socket**
   (「Reading」): a line the road sent is known by the mark the send left and is not handed again.
@@ -258,14 +257,14 @@ part only where it is missing, so a value set by hand stays:
 3. This provider's env file given the node address read off the node service's configuration, the token file and
    the people's secret space; the release then restarts with them.
 4. Each person's messenger account set in the console: the node, and the account's login, password and code.
-   The administrator's own account is set the same way, on his own node.
+   The administrator's own account is set the same way as anyone's, on their own node.
 
 The caller token is rotated by `bmo install --rotate discord.node-caller`, which writes a new one over the file and
 restarts this provider; the provider reads the file again for every call. The node service reads its callers'
 tokens once, at its start, so it takes the new one up at its restart: `systemctl --user restart bmo-node.service`.
 
 Where any of the first three is missing the provider attaches no person's account, and a call carrying one is
-refused as bmo-chat refuses it; the bot account and the owner's road are untouched. The node program's tests
+refused as bmo-chat refuses it; the bot account is untouched. The node program's tests
 aside, `tests/node_caller.rs` holds the readying.
 
 ## Tests

@@ -7,11 +7,9 @@
 // It reads by one account, the official bot account, on one socket. The bot is delivered a room's every
 // message where the application has been given the MESSAGE_CONTENT intent, which is privileged and asked
 // for in the developer portal; without it the gateway refuses the connection outright and says so
-// (`gateway.ts`). The owner's own account, where its token is set, sends in the `human-reader` and
-// `human-avatar` voices at the provider's pace and reads nothing (docs/discord.md, 「The owner's account」).
-// Every other person's own account sends through the service, which runs the call on that person's node: this
-// process makes none of those calls and holds their numbers, the accounts the road speaks through and the marks
-// their lines carry (docs/people.md, 「Numbers」).
+// (`gateway.ts`). Every person's own account, the administrator's among them, sends through the service, which
+// runs the call on that person's node: this process makes none of those calls and holds their numbers, the
+// accounts the road speaks through and the marks their lines carry (docs/people.md, 「Numbers」).
 //
 // Ids: a channel, a person and a message are all snowflakes — 64-bit numbers above what a number
 // holds exactly — so the store numbers all three itself and the platform's ids stay strings.
@@ -19,23 +17,20 @@
 import { chatMachine } from "./machine";
 import { botGuilds } from "./bot_guilds";
 import { discordPolicy, discordWords, fillMarks, senderName } from "./settings";
-import { markOf } from "./avatar";
 import { channelName, channelOf, directRecipient, editMessage, pin, react, sendFile, sendImage, sendMessage, sendSticker, typing } from "./api";
-import { accountFor, accountIdFromToken, botAccount, botTokenMissing, discordConfig, isOwnerVoice, voiceMissing } from "./config";
+import { accountFor, accountIdFromToken, botAccount, botTokenMissing, discordConfig, voiceMissing } from "./config";
 import { openGateway } from "./gateway";
 import { parseDispatch } from "./events";
 import { acceptBotToken, botTokenAnswer, confirmBotToken, forgetBotToken, rejectBotToken } from "./bot";
-import { keepConfirming, onOwnerAccount, ownerConfirmation } from "./owner";
 import { PresenceBook, keepCheckingPresence, presenceGrant, refusePresence } from "./presence";
 import { Refusal, notReady, platformRefusal } from "./chat";
 
 import type { KeptMessage, Store } from "./store";
 import type { Service } from "./seam";
 import type { DiscordCall } from "./api";
-import type { DiscordAccount, DiscordConfig, OwnerVoice } from "./config";
+import type { DiscordAccount, DiscordConfig } from "./config";
 import type { DiscordMessage, DiscordTyping } from "./events";
 import type { DiscordSocket } from "./gateway";
-import type { OwnerConfirmation } from "./owner";
 import type { HeldPresence } from "./presence";
 import type { ChatSendRequest, ChatSent, ChatVoice, Heard, PersonInRooms, ProviderRoom } from "./chat";
 
@@ -46,51 +41,8 @@ export const discordKey = "discord";
 // The kinds of send the provider performs, as its declaration carries them.
 const can = new Set(discordPolicy.can);
 
-// The kinds the owner's account sends: words and the typing state.
-const ownerKinds = new Set(["text", "edit", "typing"]);
-
 // The mark a room's native id carries where it is one person's own one-to-one.
 const personMark = discordPolicy.people.mark;
-
-// A send through the owner's account whose message has not yet been answered with its id: the nonce it went
-// with, and its channel and words, which is how its echo is known should the socket bring it back first.
-interface AwaitedEcho {
-  channelId: string;
-  nonce: string;
-  words: string;
-  voice: OwnerVoice;
-}
-
-const awaitedEchoes = new Set<AwaitedEcho>();
-
-// When this provider last made the owner's account type in each channel: a typing start of that account there
-// within a mark's life is this provider's own coming back.
-const ownerTypedAt = new Map<string, number>();
-
-// The words a send puts out in a voice: in `human-avatar` behind the prefix, followed by one space unless it
-// ends in one, and left as they are where they already begin with its mark; in any other voice exactly as given.
-export function wordsIn(voice: ChatVoice, words: string, prefix: string | null): string {
-  if (voice !== "human-avatar" || prefix === null || words.startsWith(markOf(prefix))) {
-    return words;
-  }
-
-  return /\s$/.test(prefix) ? `${prefix}${words}` : `${prefix} ${words}`;
-}
-
-// The prefix a send in a voice carries: the send's own in `human-avatar`, none in any other voice. The provider
-// holds no prefix of its own, so a `human-avatar` send whose prefix is missing or blank is refused, and the
-// owner's account never says the agent's words unmarked.
-export function prefixFor(voice: ChatVoice, request: ChatSendRequest): string | null {
-  if (voice !== "human-avatar") {
-    return null;
-  }
-
-  if (request.prefix === undefined || request.prefix === null || request.prefix.trim() === "") {
-    throw platformRefusal("A human-avatar send needs a prefix, and this send names none.");
-  }
-
-  return request.prefix;
-}
 
 async function roomOf(chatId: number): Promise<string | null> {
   return await chatMachine()?.archive.providerNumbers().providerRoom(discordKey, chatId) ?? null;
@@ -146,14 +98,6 @@ function agentAccountId(discord: DiscordConfig): string | null {
   return accountIdFromToken(discord.token);
 }
 
-// The number the owner's words are filed under: the person the store numbers for the owner's account, as
-// the settings name it.
-async function ownerNumber(archive: Store, discord: DiscordConfig): Promise<number | null> {
-  const owner = discord.ownerUserId;
-
-  return owner === null ? null : await archive.providerNumbers().providerSenderId(discordKey, owner);
-}
-
 // The voice a room is answered by, as the store wrote it down. Only the bot account's voice answers a room;
 // any other voice the store holds, `own-account` among them, counts as none.
 async function roomVoice(archive: Store, chatId: number): Promise<DiscordAccount["voice"] | null> {
@@ -162,69 +106,10 @@ async function roomVoice(archive: Store, chatId: number): Promise<DiscordAccount
   return voice === "bot-account" ? voice : null;
 }
 
-// The owner's one-to-one with the agent, where the settings name the channel and the store has numbered it. A
-// DM channel says it is a DM and not whose, so the road is told rather than taking the first one it is spoken to
-// in.
-async function ownerRoom(): Promise<number | null> {
-  const machine = chatMachine();
-  const channel = discordConfig()?.ownerChannelId ?? null;
-
-  if (machine === null || channel === null) {
-    return null;
-  }
-
-  return await machine.archive.providerNumbers().knownChatId(discordKey, channel);
-}
-
-// Whether this room is the owner's private chat with the agent.
-function isOwnerRoom(chatId: number, ownerRoom: number | null): boolean {
-  return ownerRoom !== null && chatId === ownerRoom;
-}
-
 // The one person a room of the bot account is a one-to-one with: the recipient the store wrote down for a DM,
-// else the owner for the channel the settings name as his, before a line in it has been heard.
-async function privateToOf(archive: Store, discord: DiscordConfig, chatId: number): Promise<number | null> {
-  const written = await archive.chats().privateRoomPerson(discordKey, chatId);
-
-  if (written !== null || !isOwnerRoom(chatId, await ownerRoom())) {
-    return written;
-  }
-
-  return await ownerNumber(archive, discord);
-}
-
-// Whether the owner's account answers a room: it is held and confirmed, it has been heard in the room, and the
-// room is not the owner's one-to-one with the agent.
-async function ownerAnswers(archive: Store, discord: DiscordConfig, chatId: number): Promise<boolean> {
-  return accountFor(discord, "human-reader") !== null
-    && ownerConfirmation().confirmed
-    && !isOwnerRoom(chatId, await ownerRoom())
-    && await archive.chats().ownerHeard(discordKey, chatId);
-}
-
-// The voices whose account answers a room: the bot account's in every room, and the owner's account's besides
-// where it answers the room.
-async function voicesIn(archive: Store, discord: DiscordConfig, chatId: number): Promise<ChatVoice[]> {
-  return await ownerAnswers(archive, discord, chatId)
-    ? ["bot-account", "human-reader", "human-avatar"]
-    : ["bot-account"];
-}
-
-// The voice a message the owner's account wrote went out in, where this provider sent it: known by the nonce
-// it went with or its words while its send awaits an answer, and by the store's mark once it has one.
-async function ownerSendOf(archive: Store, chatId: number, message: DiscordMessage): Promise<OwnerVoice | null> {
-  for (const awaited of awaitedEchoes) {
-    if (
-      (message.nonce !== null && message.nonce === awaited.nonce)
-      || (message.channelId === awaited.channelId && message.text === awaited.words)
-    ) {
-      return awaited.voice;
-    }
-  }
-
-  const voice = await archive.messages().ownerSendVoice(discordKey, chatId, message.messageId);
-
-  return voice !== null && isOwnerVoice(voice) ? voice : null;
+// whoever the person.
+async function privateToOf(archive: Store, chatId: number): Promise<number | null> {
+  return await archive.chats().privateRoomPerson(discordKey, chatId);
 }
 
 // The voice a message a person's own account wrote went out in, where the road sent it: the mark the service
@@ -260,9 +145,7 @@ async function learnDirect(road: DiscordRoad, chatId: number, channelId: string)
     const recipient = await directRecipient(road.account, channelId);
 
     if (recipient !== null) {
-      const person = recipient === road.discord.ownerUserId
-        ? await ownerNumber(road.archive, road.discord)
-        : await road.archive.providerNumbers().providerSenderId(discordKey, recipient);
+      const person = await road.archive.providerNumbers().providerSenderId(discordKey, recipient);
 
       await road.archive.chats().setPrivateRoom(discordKey, chatId, person);
     }
@@ -305,44 +188,28 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
     await archive.chats().setRoomGuild(discordKey, chatId, message.guildId);
   }
 
-  const fromOwner = message.authorId !== "" && message.authorId === discord.ownerUserId;
-  // A message the owner's account wrote is this provider's own where it sent it, and otherwise shows the
-  // owner's account is in the room.
-  const ownerSent = fromOwner ? await ownerSendOf(archive, chatId, message) : null;
-
-  if (fromOwner && ownerSent === null) {
-    await archive.chats().markOwnerHeard(discordKey, chatId);
-  }
-
-  // An account the person road speaks through, the owner's account besides: its line is this provider's own
-  // where the road marked it or it begins with a learnt mark, and otherwise that person's own words, filed
-  // under their number like any other member's. Only the owner's account shows a room is one it is in.
-  const fromPerson = !fromOwner && message.authorId !== "" && await archive.chats().personAccount(discordKey, message.authorId);
-  const personSent = fromPerson ? await personSendOf(archive, chatId, message) : null;
+  // An account the person road speaks through: its line is this provider's own where the road marked it or it
+  // begins with a learnt mark, and otherwise that person's own words, filed under their number like any other
+  // member's.
+  const fromPerson = message.authorId !== "" && await archive.chats().personAccount(discordKey, message.authorId);
   // The voice this line went out in through an account this provider sends through, where it did.
-  const sentVoice: ChatVoice | null = ownerSent ?? personSent;
+  const sentVoice: ChatVoice | null = fromPerson ? await personSendOf(archive, chatId, message) : null;
 
   // A line of the avatar's: one it sent, or one from an account it speaks through whose typed words begin with
   // a learnt mark. It is the agent's, handed over under the room's identity with its words as they stand, the
   // tag on; with no bot account there is no identity to hand it under, and it stays that account's own line.
   const identity = await identityIn(archive, discord);
   const avatarLine = identity !== null
-    && (sentVoice === "human-avatar" || ((fromOwner || fromPerson) && archive.avatarMarks().leading(message.text) !== null));
+    && (sentVoice === "human-avatar" || (fromPerson && archive.avatarMarks().leading(message.text) !== null));
 
   if (avatarLine && sentVoice === null) {
-    if (fromPerson) {
-      await archive.messages().markPersonSend(discordKey, chatId, message.messageId, "human-avatar");
-    } else {
-      await archive.messages().markOwnerSend(discordKey, chatId, message.messageId, "human-avatar");
-    }
+    await archive.messages().markPersonSend(discordKey, chatId, message.messageId, "human-avatar");
   }
 
   const own = (message.authorId !== "" && message.authorId === agentAccountId(discord))
     || sentVoice !== null
     || avatarLine;
-  const writerId = fromOwner
-    ? await ownerNumber(archive, discord)
-    : await archive.providerNumbers().providerSenderId(discordKey, message.authorId);
+  const writerId = await archive.providerNumbers().providerSenderId(discordKey, message.authorId);
 
   // Whoever writes in a room is one its members are asked after (docs/discord.md, 「The members of a room」).
   if (message.authorId !== "" && writerId !== null) {
@@ -402,7 +269,7 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
       ...kept.message,
       room: {
         identity,
-        privateTo: await privateToOf(archive, discord, chatId),
+        privateTo: await privateToOf(archive, chatId),
       },
     },
   };
@@ -417,14 +284,11 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
 }
 
 // A person starting to type, told to the service as a mark of Discord's own ten seconds. Only a channel already
-// numbered is told of, since no other is a room the receiving side holds; the bot account is never told of,
-// nor the owner's account where the start is this provider's own typing through it coming back.
-export async function handleTyping(road: DiscordRoad, typing: DiscordTyping, now = Date.now()): Promise<void> {
+// numbered is told of, since no other is a room the receiving side holds; the bot account is never told of.
+export async function handleTyping(road: DiscordRoad, typing: DiscordTyping): Promise<void> {
   const { archive, discord, service } = road;
-  const fromOwner = typing.userId === discord.ownerUserId;
-  const ownTyping = fromOwner && now - (ownerTypedAt.get(typing.channelId) ?? Number.NEGATIVE_INFINITY) < discordPolicy.typing_lasts_ms;
 
-  if (typing.userId === agentAccountId(discord) || ownTyping) {
+  if (typing.userId === agentAccountId(discord)) {
     return;
   }
 
@@ -434,9 +298,7 @@ export async function handleTyping(road: DiscordRoad, typing: DiscordTyping, now
     return;
   }
 
-  const personId = fromOwner
-    ? await ownerNumber(archive, discord)
-    : await archive.providerNumbers().providerSenderId(discordKey, typing.userId);
+  const personId = await archive.providerNumbers().providerSenderId(discordKey, typing.userId);
 
   if (personId === null) {
     return;
@@ -458,11 +320,9 @@ export async function presenceInRooms(road: DiscordRoad, people: HeldPresence[])
     }
 
     const guildRooms = (await Promise.all(person.guildIds.map((guildId) => archive.chats().guildRooms(discordKey, guildId)))).flat();
-    const personId = person.userId === discord.ownerUserId
-      ? await ownerNumber(archive, discord)
-      : guildRooms.length === 0
-        ? await archive.providerNumbers().knownSenderId(discordKey, person.userId)
-        : await archive.providerNumbers().providerSenderId(discordKey, person.userId);
+    const personId = guildRooms.length === 0
+      ? await archive.providerNumbers().knownSenderId(discordKey, person.userId)
+      : await archive.providerNumbers().providerSenderId(discordKey, person.userId);
 
     if (personId === null) {
       continue;
@@ -479,7 +339,6 @@ export async function presenceInRooms(road: DiscordRoad, people: HeldPresence[])
 }
 
 let socket: DiscordSocket | null = null;
-let stopConfirming: (() => void) | null = null;
 let stopCheckingPresence: (() => void) | null = null;
 // Whether the bot account's socket runs: from a session's ready or resume until it closes.
 let socketRuns = false;
@@ -571,7 +430,6 @@ export interface DiscordProvider {
   personSend(request: PersonSend): Promise<{ messageId: number | null }>;
   personHeard(request: PersonHeard, service: Service): Promise<{ handed: boolean }>;
   privateRoom(person: number): Promise<number | null>;
-  ownerAccount(): OwnerConfirmation;
   hearing(): { peopleTyping: Heard; presence: Heard };
   send(request: ChatSendRequest): Promise<ChatSent>;
 }
@@ -773,7 +631,6 @@ export const discordProvider: DiscordProvider = {
       return;
     }
 
-    stopConfirming = keepConfirming(discord);
     forgetBotToken();
     void confirmBotToken(discord);
 
@@ -844,8 +701,6 @@ export const discordProvider: DiscordProvider = {
   stop() {
     socket?.stop();
     socket = null;
-    stopConfirming?.();
-    stopConfirming = null;
     stopCheckingPresence?.();
     stopCheckingPresence = null;
     socketRuns = false;
@@ -875,9 +730,6 @@ export const discordProvider: DiscordProvider = {
 
     return { peopleTyping: socketRuns ? { heard: true, reason: null } : closed, presence };
   },
-
-  // Whether the gateway has confirmed the owner's account, from its last check; no call is made to answer.
-  ownerAccount: () => (discordConfig() === null ? { confirmed: false, reason: botTokenMissing } : ownerConfirmation()),
 
   // What the provider knows of a room, or null where the number is not one of its rooms.
   async room(chatId) {
@@ -917,9 +769,9 @@ export const discordProvider: DiscordProvider = {
       id: chatId,
       owns: true,
       identity: await identityIn(archive, discord),
-      privateTo: await privateToOf(archive, discord, chatId),
+      privateTo: await privateToOf(archive, chatId),
       title: await roomTitle(channel),
-      modes: await voicesIn(archive, discord, chatId),
+      modes: ["bot-account"],
     };
   },
 
@@ -1057,8 +909,8 @@ export const discordProvider: DiscordProvider = {
   },
 
   // A line that went out through a person's own account: its mark learnt, the account written down as one the
-  // road speaks through, and the message marked as this provider's own — the same mark a send through the
-  // owner's account leaves — answered with the number it is numbered under.
+  // road speaks through, and the message marked as this provider's own, answered with the number it is numbered
+  // under.
   async personSend(request) {
     const machine = chatMachine();
 
@@ -1087,10 +939,9 @@ export const discordProvider: DiscordProvider = {
     return { messageId };
   },
 
-  // A person's one-to-one with the bot account: the channel the settings name as the owner's for the owner, else
-  // a DM the store has written down as theirs, the first numbered where there are several. Null where none is
-  // held: the bot account opens no conversation as itself, so none is opened to answer (docs/api.md, 「Private
-  // rooms」).
+  // A person's one-to-one with the bot account: a DM the store has written down as theirs, the first numbered
+  // where there are several, answered the same way for every person. Null where none is held: the bot account
+  // opens no conversation as itself, so none is opened to answer (docs/api.md, 「Private rooms」).
   privateRoom: async (person) => {
     const machine = chatMachine();
     const discord = discordConfig();
@@ -1099,14 +950,7 @@ export const discordProvider: DiscordProvider = {
       return null;
     }
 
-    const { archive } = machine;
-    const owners = await ownerRoom();
-
-    if (owners !== null && person === await ownerNumber(archive, discord)) {
-      return owners;
-    }
-
-    const rooms = await archive.chats().privateRoomsOf(discordKey, person);
+    const rooms = await machine.archive.chats().privateRoomsOf(discordKey, person);
 
     return rooms.length === 0 ? null : Math.max(...rooms);
   },
@@ -1116,12 +960,10 @@ export const discordProvider: DiscordProvider = {
       throw new Refusal("unsupported-capability", `This provider cannot perform a ${request.kind} send.`, 422);
     }
 
-    // A person's typing goes only in their own voice, and this provider types only as the bot account and the
-    // owner's account, neither of which a send names by an account.
+    // A person's typing goes only in their own voice, and this provider types only as the bot account, which a
+    // send names by no account.
     if (request.kind === "typing" && request.accountId !== undefined && request.accountId !== null) {
-      throw platformRefusal(
-        `This provider shows typing only in the bot account and the owner's account, not for account ${request.accountId}.`,
-      );
+      throw platformRefusal(`This provider shows typing only in the bot account, not for account ${request.accountId}.`);
     }
 
     const machine = chatMachine();
@@ -1150,33 +992,15 @@ export const discordProvider: DiscordProvider = {
     }
 
     // The voice this send speaks with — the one it names, else the room's, else the bot's — and the account
-    // that voice is. An account made for the agent is never held.
+    // that voice is: the bot account alone. A person's own account speaks through the service on their node, and
+    // an account made for the agent is never held.
     const voice = request.mode ?? await roomVoice(archive, request.roomId) ?? "bot-account";
     const account = accountFor(discord, voice);
 
     if (account === null) {
-      throw platformRefusal(`That account cannot send: ${voiceMissing(discord, voice)}.`);
+      throw platformRefusal(`That account cannot send: ${voiceMissing(voice)}.`);
     }
 
-    if (!account.bot) {
-      const owner = ownerConfirmation();
-
-      if (!owner.confirmed) {
-        throw platformRefusal(`That account cannot send: ${owner.reason ?? "the owner's account is not confirmed"}.`);
-      }
-
-      if (!ownerKinds.has(request.kind)) {
-        throw platformRefusal(`The owner's account does not send a ${request.kind}.`);
-      }
-
-      if (!await ownerAnswers(archive, discord, request.roomId)) {
-        throw platformRefusal(`The owner's account does not answer room ${request.roomId}.`);
-      }
-    }
-
-    // Every call on the owner's account keeps the provider's pace; the bot account's go as they come.
-    const paced = <T>(work: () => Promise<T>): Promise<T> =>
-      account.bot ? work() : onOwnerAccount(discord, work);
     // Every kind that points at a message points at one of the store's numbers, and what goes out has to
     // name the platform's own.
     const nativeOf = async (messageId: number): Promise<string | null> =>
@@ -1184,23 +1008,10 @@ export const discordProvider: DiscordProvider = {
 
     if (request.kind === "typing") {
       if (request.fields.on) {
-        // Written down before the call, since Discord may tell the start down the socket before it answers.
-        if (!account.bot) {
-          ownerTypedAt.set(channelId, Date.now());
-        }
-
-        await paced(() => typing(account, channelId));
+        await typing(account, channelId);
       }
 
       return { messageId: null, missed: [] };
-    }
-
-    // The prefix the words of this send go out behind, which only words need. The prefix of a send in the avatar's
-    // voice is learnt before the call, since the line can come back down the socket before Discord answers.
-    const prefix = prefixFor(voice, request);
-
-    if (prefix !== null) {
-      archive.avatarMarks().learn(prefix);
     }
 
     if (request.kind === "reaction" || request.kind === "pin" || request.kind === "edit") {
@@ -1216,14 +1027,7 @@ export const discordProvider: DiscordProvider = {
       } else if (request.kind === "pin") {
         await pin(account, channelId, native, request.fields.on);
       } else {
-        // The owner's account edits only what it sent here itself.
-        if (!account.bot && await archive.messages().ownerSendVoice(discordKey, request.roomId, native) === null) {
-          throw platformRefusal(`The owner's account did not send message ${request.fields.messageId}.`);
-        }
-
-        const words = wordsIn(voice, request.fields.text, prefix);
-
-        await paced(() => editMessage(account, channelId, native, words));
+        await editMessage(account, channelId, native, request.fields.text);
       }
 
       return { messageId: request.fields.messageId, missed: [] };
@@ -1232,10 +1036,7 @@ export const discordProvider: DiscordProvider = {
     const replyTo = request.replyToMessageId === undefined || request.replyToMessageId === null
       ? null
       : await nativeOf(request.replyToMessageId);
-    const ownerVoice = account.voice;
-    const sent = isOwnerVoice(ownerVoice)
-      ? await paced(() => ownerWords(archive, request.roomId, ownerVoice, account, channelId, request, replyTo, prefix))
-      : await outgoing(account, channelId, discord, request, replyTo);
+    const sent = await outgoing(account, channelId, discord, request, replyTo);
 
     if (sent.id === null) {
       return { messageId: null, missed: [] };
@@ -1248,40 +1049,6 @@ export const discordProvider: DiscordProvider = {
     return { messageId, missed: [] };
   },
 };
-
-// The one call a send of words through the owner's account turns into: the words in its voice, sent with a
-// nonce and awaited back until the store holds the message's id as sent through the owner's account.
-async function ownerWords(
-  archive: Store,
-  chatId: number,
-  voice: OwnerVoice,
-  api: DiscordCall,
-  channelId: string,
-  request: ChatSendRequest,
-  replyTo: string | null,
-  prefix: string | null,
-): Promise<{ id: string | null }> {
-  if (request.kind !== "text") {
-    throw platformRefusal(`The owner's account does not send a ${request.kind}.`);
-  }
-
-  const words = wordsIn(voice, request.fields.text, prefix);
-  const awaited: AwaitedEcho = { channelId, nonce: crypto.randomUUID().replaceAll("-", "").slice(0, 25), words, voice };
-
-  awaitedEchoes.add(awaited);
-
-  try {
-    const id = await sendMessage(api, channelId, words, replyTo, awaited.nonce);
-
-    if (id !== null) {
-      await archive.messages().markOwnerSend(discordKey, chatId, id, voice);
-    }
-
-    return { id };
-  } finally {
-    awaitedEchoes.delete(awaited);
-  }
-}
 
 // The one call a send of words, a picture, a file or a sticker turns into. A sticker this application has
 // not been given an id for is refused by name rather than sent as nothing.

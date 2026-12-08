@@ -110,7 +110,7 @@ impl DiscordProvider {
       Err(failure) => return Err(failure.into()),
     };
 
-    if person_account.is_some_and(|owner| owner != account) {
+    if person_account.is_some_and(|held| held != account) {
       return Ok(ChatSendResult::Refused(
         self.person_refusal(fill(&POLICY.people.person_room, &[("room", &request.room_id.to_string())])),
       ));

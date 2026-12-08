@@ -1,6 +1,6 @@
-// The avatar's learnt marks (docs/discord.md, 「The owner's account」): the mark of every prefix a send carried,
-// the prefix with its trailing whitespace trimmed, kept one a line in the data folder so a line of the avatar's
-// is told from the owner's own after a restart too.
+// The avatar's learnt marks (docs/people.md, 「What comes back down the socket」): the mark of every prefix a send
+// through a person's own account carried, the prefix with its trailing whitespace trimmed, kept one a line in the
+// data folder so a line of the avatar's is told from that person's own after a restart too.
 
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

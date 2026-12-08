@@ -127,7 +127,6 @@ async function delivered(channelId: string, authorId: string, inGuild: boolean):
     authorName: authorId,
     authorIsBot: authorId === botId,
     text: "hello",
-    nonce: null,
     sentAt: 1_700_000_000_000 + sent,
     files: [],
   };
@@ -149,9 +148,6 @@ beforeAll(async () => {
     BMO_DISCORD_TOKEN: botToken,
     BMO_DISCORD_SENDER_NAME: "tester",
   });
-  delete process.env.BMO_DISCORD_OWNER_ID;
-  delete process.env.BMO_DISCORD_OWNER_TOKEN;
-  delete process.env.BMO_DISCORD_OWNER_CHANNEL;
   holdChatMachine({ archive: store });
 });
 

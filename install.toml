@@ -45,24 +45,12 @@ what = "The Discord application's bot token, from the Discord Developer Portal: 
 file = "env/discord-bot.token"
 secret = true
 
-[[input]]
-name = "discord.owner-id"
-what = "The owner's Discord user id: with Developer Mode on in Discord's Advanced settings, right-click the owner's own name and choose Copy User ID."
-file = "install/inputs/discord.owner-id"
-
-[[input]]
-name = "discord.owner-channel"
-what = "The id of the direct-message channel between the owner and the bot: with Developer Mode on, open the owner's DM with the bot, right-click it in the list and choose Copy Channel ID."
-file = "install/inputs/discord.owner-channel"
-
-# The environment both processes read (docs/boundary-api.md, 「Configuration」), which each release links. The
-# owner's own account (BMO_DISCORD_OWNER_TOKEN) is left out: the bot account's mode stands on the bot token alone.
+# The environment both processes read (docs/boundary-api.md, 「Configuration」), which each release links. No
+# person's account is part of it: each person's own account runs on their own node through the person road.
 [[settings]]
 file = "env/discord.env"
 text = '''
 BMO_DISCORD_TOKEN={{input.discord.bot}}
-BMO_DISCORD_OWNER_ID={{input.discord.owner-id}}
-BMO_DISCORD_OWNER_CHANNEL={{input.discord.owner-channel}}
 BMO_DISCORD_PORT={{port.discord.server}}
 BMO_DISCORD_GATEWAY_PORT={{port.discord.gateway}}
 BMO_DISCORD_ROUTE_TOKEN={{token.discord.route}}

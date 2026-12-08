@@ -4,22 +4,13 @@
 can = ["text", "replyTo", "photo", "document", "sticker", "reaction", "pin", "typing", "edit", "memberList"]
 
 # Discord's terms forbid automating a user account. `own-account`, on an account made for the agent, is declared
-# unsupported with the terms' own words as its reason; the owner's own account runs on his own settings and at
-# his own risk, and a person's own account the same way on his own token (docs/discord.md, 「The owner's
-# account」, docs/people.md, 「Whose decision it is」).
+# unsupported with the terms' own words as its reason; a person's own account, whoever the person, runs on their
+# own token, on their own node, at their own risk (docs/people.md, 「Whose decision it is」).
 user_accounts = "Automating normal user accounts (generally called \"self-bots\") outside of the OAuth2/bot API is forbidden, and can result in an account termination if found."
-
-# The least time, in milliseconds, between one call on the owner's account ending and the next starting, where
-# `BMO_DISCORD_OWNER_PACE_MS` does not name one.
-owner_pace_ms = 2000
 
 # A conversation started in the deployment's own account, which this provider never is: a bot account speaks in
 # the channels it was invited to, and opens no new one as itself (docs/people.md, 「Which calls take it」).
 own_start = "Discord starts a conversation in a person's own account alone, never in its own."
-
-# How often, in milliseconds, the gateway confirms the owner's account with Discord after the first time, as it
-# starts (docs/discord.md, 「The owner's account」).
-owner_confirm_ms = 600000
 
 # How long a typing mark the bot account's socket hears stands, in milliseconds: Discord's own ten seconds, which
 # it renews while a person keeps writing and never takes off (docs/discord.md, 「Typing and presence」).
@@ -126,7 +117,7 @@ writes_per_minute = 6
 person_node = "Discord reads a person's own account through a node of theirs: set the messenger account to a node."
 person_road = "Discord holds its own account alone: no person road stands until its node settings are set."
 # The detail of the `account-unavailable` refusal of a send in a person's voice that names an account and no
-# messenger account of it: no other account, the owner's road among them, speaks in its place.
+# messenger account of it: no other account speaks in its place.
 messenger_unnamed = "The send in a person's voice names an account and no messenger account of it; no other account speaks in its place."
 person_verb = "A person's own Discord account sends words, pictures and files alone."
 bot_album = "Discord's own account sends no album; several pictures in one message go through a person's own account."

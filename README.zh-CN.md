@@ -4,14 +4,14 @@
 
 Discord 聊天提供方 `bmo-discord`。它通过基础库 `bmo-chat` 的聊天协议,在聊天 receiver 面前充当 Discord:声明自己的
 读取模式、能做的事以及房间所用的方言(dialect),通过机器人账号读取房间,发送它所声明的动词,并把房间里的发言交给
-receiver。所有者本人的账号在 gateway 确认之后,以 `human-reader` 和 `human-avatar` 两种身份发送。由于 Discord 的
-条款禁止自动化用户账号,这里不运行任何为智能体创建的账号。
+receiver。每个人的账号都在其本人的节点上以 `human-reader` 和 `human-avatar` 两种身份发言,对每个人都一样。
+由于 Discord 的条款禁止自动化用户账号,这里不运行任何为智能体创建的账号。
 
 ## 测试与测试账号
 
 - **大部分行为测试暂缓。** 测试集包含针对替身 gateway 的声明、房间模式、监听、health、文档发送和成员测试,以及针对
-  替身 Discord 的 gateway 机器人令牌、所有者账号、输入中与在线状态、成员测试。
-- **声明测试**确认:无论设置了哪些令牌、gateway 对所有者账号如何作答,服务所声明的模式和能力都保持不变。
+  替身 Discord 的 gateway 机器人令牌、输入中与在线状态、成员测试。
+- **声明测试**确认:无论设置了哪些令牌、gateway 如何作答,服务所声明的模式和能力都保持不变。
 - **监听测试**确认:`peopleTyping` 和 `presence` 按 gateway 回答它能否听到各自来声明;服务只针对 receiver 一侧正在
   监听的房间通知输入中标记或在线状态变化。
 - **health 测试**确认:没有 Discord 应用时服务处于就绪状态,但原因中指出缺少的设置,且所有模式都处于停用;设置了令牌
@@ -23,10 +23,7 @@ receiver。所有者本人的账号在 gateway 确认之后,以 `human-reader` �
 - **机器人令牌测试**(`gateway/tests/`)确认:未设置令牌时 gateway 的 health 为就绪并说明令牌未设置;Discord 接受
   令牌后就绪;Discord 拒绝时未就绪,并说明拒绝原因。
 - **输入中与在线状态测试**(`gateway/tests/`)确认:输入开始在已编号的房间中以十秒标记通知,但不通知机器人账号的
-  输入,也不通知提供方经由所有者账号进行的输入;为其他账号发送输入中会被拒绝;identify 的 intents;新会话的服务器
-  (guild)以一份完整列表通知,并映射 Discord 的状态;每个人连同其所在的房间一起通知。
-- **所有者账号测试**(`gateway/tests/`)确认:gateway 对所有者账号的确认,以及 `human-avatar` 发送会带上、
-  `human-reader` 发送不会带上的前缀。
+  输入;以个人身份发送输入中会被拒绝;identify 的 intents;新会话的服务器(guild)以一份完整列表通知,并映射 Discord 的状态;每个人连同其所在的房间一起通知。
 - **gateway 的成员测试**(`gateway/tests/`)确认:私信(DM)的成员是其接收者和机器人账号;服务器频道的成员是机器人
   账号和 Discord 仍然保有的发言者;每个人以昵称、显示名或用户名称呼。
 - **testbed 的 `personal-data` 检查会读取所有被跟踪的文件**,查找邮件地址、主目录路径、电话号码、令牌和私有网络
@@ -38,8 +35,8 @@ receiver。所有者本人的账号在 gateway 确认之后,以 `human-reader` �
 | 目录 | 内容 |
 |---|---|
 | `src/` | 服务自身的包:声明、`discord-markdown` 方言、协议路由、与 receiver 的连接,以及生成的 gateway 客户端(`seam.rs`) |
-| `gateway/` | gateway,一个 bun 包,持有机器人账号的套接字、所有者账号的令牌、REST 调用、提供方的编号存储以及生成的服务客户端(`seam.ts`),其测试位于 `gateway/tests/` |
-| `policy/` | 提供方的固定值:能力、声明 `own-account` 模式不受支持时引用的条款文字、所有者账号的发送节奏、编号所在的范围,以及方言的上限和写作说明 |
+| `gateway/` | gateway,一个 bun 包,持有机器人账号的套接字、REST 调用、提供方的编号存储以及生成的服务客户端(`seam.ts`),其测试位于 `gateway/tests/` |
+| `policy/` | 提供方的固定值:能力、声明 `own-account` 模式不受支持时引用的条款文字、编号所在的范围,以及方言的上限和写作说明 |
 | `lang/` | 该提供方呈现给人阅读的文字:平台标签,以及转交消息时附带的标记 |
 | `ops/` | 把带到本人节点的程序为 Linux 和 Windows 构建并放进发布版的 `person-build.sh` |
 | `tools/` | `generate.ts`,根据 `docs/openapi.json` 生成两个客户端 |

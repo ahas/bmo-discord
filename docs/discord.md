@@ -1,10 +1,9 @@
 # Discord
 
 The Discord chat provider: one chat provider like the others, and the one with the most verbs. The deployment's
-own account is the bot's; the platform administrator's own account and every other person's account are reached
-as their own — his through the settings that stand the owner's road up here, theirs through a node of their own
-(`docs/people.md`). It listens on
-a gateway socket it opens itself and speaks over Discord's REST API, with no vendor library in between: what a
+own account is the bot's; every person's own account, the platform administrator's as anyone's, is reached as
+their own through a node of theirs (`docs/people.md`), and no person is set apart by a setting. It listens on a
+gateway socket it opens itself and speaks over Discord's REST API, with no vendor library in between: what a
 library would do here is the gateway's own hundred lines plus everything this provider does not use. The
 routes, the seam and the settings are in `docs/boundary-api.md`; this document is what the provider is, how it
 is set up and what it can do.
@@ -22,12 +21,10 @@ is set up and what it can do.
   developer portal, under the Discord account that owns the application. Without it everything else runs, and
   the provider declares no `presence` and says why (「Typing and presence」).
 
-- **For the modes on the owner's account, the owner's own user token**, `BMO_DISCORD_OWNER_TOKEN`, with
-  `BMO_DISCORD_OWNER_ID` naming the same account, which the gateway confirms with Discord itself. Discord's
-  terms forbid automating a user account and can end the account for it (`policy/discord.toml`); the owner's
-  account runs here on his own decision and at his own risk, so only his own setting stands it up and every call
-  made on it keeps the provider's pace (「The owner's account」). No account made for the agent is part of the
-  setup.
+- **No person's account is part of the setup.** Each person connects their own account from their own node
+  with their own sign-in (`docs/people.md`). Discord's terms forbid automating a user account and can end the
+  account for it (`policy/discord.toml`), so each account runs on that person's own decision. No account made
+  for the agent is part of the setup either.
 
 ## The declaration
 
@@ -45,30 +42,28 @@ is set up and what it can do.
 The modes. The bot account's stands on its token: the service reads the setting as it starts, so a token put in
 place stands the mode up with the next start, and the gateway reads it each time it opens its socket or sends.
 While the gateway answers that Discord has not accepted the token, the mode waits on that (「The bot token」).
-The two on an account that is a person's own stand on the gateway having confirmed the owner's account with its
-own call, or on the person road standing (「The owner's account」, `docs/people.md`): a voice that stands on the
-road alone is refused at the call, not here, since whose account a call speaks through is the call's own.
+The two on an account that is a person's own stand on the person road and on the bot account (`docs/people.md`):
+a send in either voice goes through the messenger account it names, on that person's node, and one that names
+none is refused at the call, not here, since whose account a call speaks through is the call's own.
 
 | Voice | Reach | Standing | `canReplyTo` |
 |---|---|---|---|
 | `bot-account` | `all-messages` | active when `BMO_DISCORD_TOKEN` is set and the gateway does not answer that Discord has not accepted it | true |
-| `human-reader` | `all-messages` | active when `bot-account` is and either the gateway has confirmed the owner's account or the person road stands | false |
-| `human-avatar` | `all-messages` | active when `bot-account` is and either the gateway has confirmed the owner's account or the person road stands | false |
+| `human-reader` | `all-messages` | active when the person road stands and `bot-account` is active | false |
+| `human-avatar` | `all-messages` | active when the person road stands and `bot-account` is active | false |
 | `own-account` | `all-messages` | `unsupported` | false |
 
-An inactive mode's reason says what it waits on: the bot token where it is missing, what the gateway answered
-of the bot token where Discord has not accepted it, and otherwise, for the owner's account, what the gateway's
-confirmation answered.
+An inactive mode's reason says what it waits on: for the two person voices, the policy's `person_road` where no
+road stands; then the bot token where it is missing, and what the gateway answered of the bot token where
+Discord has not accepted it.
 
 - **The bot account reads every room it is in.** It is the one account the provider holds a socket for here, and
-  every message such a room says, the owner's among them, is delivered on it. A guild channel it is not in is
-  read only through a person's own account (`docs/people.md`, 「Reading」).
-- **`human-reader` and `human-avatar` are an account that is a person's own, sending.** They stand on the bot
-  account too, since what they say is read back on its socket, and on the owner's account being confirmed or a
-  person road standing. The owner's account confirmed by the gateway reads nothing of its own; a person's account
-  on the person road is read by a resident on its node, whose one-to-one lines, own words and lines of the
-  guild channels the bot is not in are handed over through that account (`docs/people.md`, 「Reading」). What the owner's account sends, and in which rooms, is 「The owner's
-  account」; what a person's own account sends and reads is `docs/people.md`.
+  every message such a room says is delivered on it. A guild channel it is not in is read only through a
+  person's own account (`docs/people.md`, 「Reading」).
+- **`human-reader` and `human-avatar` are a person's own account, sending.** They stand on the bot account too,
+  since what they say in its rooms is read back on its socket. A person's account is read by a resident on their
+  node, whose one-to-one lines, own words and lines of the guild channels the bot is not in are handed over
+  through that account (`docs/people.md`, 「Reading」).
 - **`own-account` is `unsupported`.** It would run on an account made for the agent, which Discord's terms
   forbid automating and which nobody here has decided to risk; its reason is the terms' own words, as
   `policy/discord.toml` holds them, and no setting makes it active.
@@ -126,73 +121,28 @@ stand on it (`docs/api.md`, 「Health」).
   room last is written over whatever stood. A voice the store holds that is not `bot-account`, such as
   `own-account`, counts as none, and the room is answered by the bot account.
 - **A send speaks with the voice it names**, or with the voice the room is answered by. `human-reader` and
-  `human-avatar` speak through the owner's account, in the rooms 「The owner's account」 names; `own-account`
-  is refused with the terms' words.
-- **A room's `modes`** are `bot-account` in every room, and `human-reader` and `human-avatar` besides in a room
-  the owner's account answers, each only while the declaration has it active.
+  `human-avatar` go through the messenger account the send names, on that person's node (「A person's voices」);
+  the gateway's own send route speaks as the bot account alone and refuses any other voice. `own-account` is
+  refused with the terms' words.
+- **A room's `modes`** are `bot-account` in a room the bot account reads, and `human-reader` and `human-avatar`
+  in a person's own one-to-one (`docs/people.md`, 「Numbers」), each only while the declaration has it active.
 
-## The owner's account
+## A person's voices
 
-The owner's own Discord account, which `human-reader` and `human-avatar` send through for a send that names the
-owner's account, `BMO_DISCORD_OWNER_ACCOUNT`, while no person road stands (`docs/people.md`, 「Which calls take it」). The
-provider holds its token and nothing else of it: no socket is opened on it, and every room is read on the bot
-account's.
+Every person's own account sends the same way, through the person road from that person's node
+(`docs/people.md`); the provider holds no person's token, and no account answers for another.
 
-- **The gateway confirms the account with its own call.** As it starts, and every `owner_confirm_ms` of
-  `policy/discord.toml` after, the gateway asks Discord whose the token is, through the owner's account at the
-  provider's pace: the current-user call, `GET /users/@me`. The account is confirmed where Discord answers with
-  the account `BMO_DISCORD_OWNER_ID` names. It is not, with the reason, where the token or the id is unset,
-  where Discord refuses the token, or where the token is another account's. A call on the owner's account that
-  Discord refuses as unauthorized, a send among them, takes the confirmation away at once with the same reason.
-  A check that does not reach Discord, or that Discord answers with any other failure, leaves the answer that
-  stood, so until the first check is answered the account is not yet confirmed.
-- **The service reads the confirmation from the gateway.** Every five seconds, as it asks the gateway's health,
-  the service asks the gateway for the owner's account (`docs/boundary-api.md`, 「The seam between the service
-  and the gateway」) and declares the two modes from the answer. While the gateway does not answer, they are
-  inactive and say so.
-- **It answers a room the owner has been heard in.** The store writes a room down once a message the owner's
-  account wrote arrives there on the bot account's socket, which shows the account is in the room. The owner's
-  one-to-one with the agent is never one of them, and nor is any room while the account is not confirmed. A
-  send through the owner's account into any other room is refused.
-- **`human-avatar` carries the send's own prefix.** The receiver hands every agent send the speaking
-  agent's name tag as its `prefix`, and the words of a `text` or an `edit` sent in that voice go out behind it,
-  the prefix followed by one space unless it ends in one. There is no prefix of the provider's own: a send in
-  that voice whose `prefix` is missing or blank is refused, so the owner's account never says the agent's words
-  unmarked. Words that already begin with the prefix's mark, the prefix with its trailing whitespace trimmed,
-  go out as they are, never doubled.
-- **Every prefix a `human-avatar` send carries is learnt.** Its mark is kept, and written one a line to
-  `avatar-prefixes.txt` in the provider's data folder the first time it is seen, so the marks are read back as
-  the gateway starts and a tag is recognised after a restart too; a mark the file cannot take is still known
-  until the gateway stops, and the send goes on.
-- **`human-reader` carries the owner's own words unprefixed.** It is the voice a send in the owner's own words
-  names, and its words go out exactly as given. A prefix the send carries puts nothing before its words there,
-  as in every voice but `human-avatar`, and is not learnt.
-- **It sends words and the typing state:** `text`, aimed at a message where the send names one, `edit` of a
-  message it sent here itself, and `typing`. A user account cannot post embeds or the application's stickers,
-  and a reaction or a pin as the owner would carry no mark of whose it is, so every other kind is refused in
-  these voices.
-- **Every call on it keeps the provider's pace.** The calls made through the owner's account go one at a time,
-  each started no sooner than the pace after the one before it ended: `BMO_DISCORD_OWNER_PACE_MS` milliseconds,
-  or `owner_pace_ms` in `policy/discord.toml` where it is unset. The calls made through the bot account do not
-  wait on it.
-- **Its token goes bare.** A user token is sent in the authorization header as it is, where the bot's goes
-  under the `Bot ` scheme.
-- **What it sent comes back as the provider's own.** Its message comes back down the bot account's socket as a
-  message the owner's account wrote. The provider tells it from the owner's own typing by the nonce it sent the
-  message with, by the words it is still waiting to see come back in that channel, and by the mark the store
-  writes once the platform answers with the message's id. Such a message is kept under its number and the voice
-  it went out in. One that went out in `human-reader` is filed under the owner's number; one that went out in
-  `human-avatar` is the agent's line (the next item). Like the bot account's own words it is handed over once,
-  under the number the send answered with, so the receiving side finds the message it already holds, and an
-  edit of it is handed over as an edit.
-- **A line of the avatar's is the agent's wherever the socket brings it.** A message the owner's account wrote
-  that went out in `human-avatar`, or whose typed words begin with a learnt mark (read against the longest that
-  fits, compared exactly, emoji included), is handed over as the agent's own: under the room's `identity`, the
-  bot account's number, in the `human-avatar` mode, named for the agent, with its words as they stand, the tag
-  left on for the receiving side to read. Such a line is written down as sent through
-  the owner's account in `human-avatar`, so an edit of it is the avatar's too and the owner's account may edit
-  it in that voice. A line from the owner's account that begins with no learnt mark and that the provider did
-  not send is the owner's own words, filed under the owner's number.
+- **`human-avatar` carries the send's own prefix.** The receiver hands every agent send the speaking agent's name
+  tag as its `prefix`, and the words go out behind it, followed by one space unless it ends in one. A send in
+  that voice whose `prefix` is missing or blank is refused, so no account says the agent's words unmarked. Words
+  that already begin with the prefix's mark, the prefix with its trailing whitespace trimmed, are not doubled.
+- **`human-reader` carries the person's own words** exactly as given.
+- **Every prefix is learnt.** The gateway keeps its mark, written one a line to `avatar-prefixes.txt` in the
+  provider's data folder, so a tag is recognised after a restart too.
+- **A line of the avatar's is the agent's wherever the socket brings it.** A line from an account the road
+  speaks through that went out in `human-avatar`, or whose typed words begin with a learnt mark, is handed over
+  under the room's `identity` in the `human-avatar` mode with the tag left on (`docs/people.md`, 「What comes
+  back down the socket」).
 
 ## What a Discord room can do
 
@@ -221,8 +171,8 @@ that call needs the privileged server members intent, which this provider does n
   Discord answers is not a member of the guild, or not an account at all, is left out, so one who left or was
   removed drops from the list. Discord's answer says who is in the guild, not who can still read the channel,
   so a member whose permissions no longer let them read it stands until they leave the guild.
-- **The store keeps each room's writers** as the socket delivers their messages, the agent's and the owner's
-  among them; a deletion adds nobody.
+- **The store keeps each room's writers** as the socket delivers their messages, the agent's among them; a
+  deletion adds nobody.
 - **A person is named as the room calls them:** their nickname in the guild, else their display name, else
   their username, else the unknown-sender name in the language pack. No status line is given.
 - **A person stands with no number** where this provider has never numbered them: it gives no number only to
@@ -252,7 +202,7 @@ side listens to (`docs/boundary-api.md`, 「Calls made on the receiving side」)
 
 ```mermaid
 flowchart TD
-  D["Discord: typing start, presence update, guild"] --> G["the gateway: numbers, rooms, owner's echo"]
+  D["Discord: typing start, presence update, guild"] --> G["the gateway: numbers, rooms"]
   G -->|seam: typing marks, presence in rooms| S["the service"]
   S -->|asks each room| R["the receiving side"]
   S -->|marks and presence of listened rooms| R
@@ -266,9 +216,7 @@ flowchart TD
   as Discord gives one. Discord tells no stop, so a mark ends by its life or by the person's message.
 - **Only in a room the provider has numbered,** since a channel no message has come from is no room the
   receiving side holds, and the service tells the mark only where the receiving side listens to the room.
-- **The account the provider reads by is never told of.** A typing start of the bot account is passed over, and
-  so is one of the owner's account in a channel where this provider sent a typing through that account within
-  the mark's life: that mark is the agent's or the console's own coming back.
+- **The account the provider reads by is never told of.** A typing start of the bot account is passed over.
 - **`peopleTyping` is declared while the bot account's socket runs.**
 
 ### Presence
@@ -301,10 +249,9 @@ flowchart TD
   and the provider's own numbers are what every hand-over and every send carries.
 - **The gateway keeps the numbers** in its store, `discord.sqlite` under `BMO_DISCORD_DATA`: a number for each
   channel, each person and each message it has seen or sent, the messages it has handed over, the voice each
-  room is answered by, the one person of each DM channel, the rooms the owner has been heard in, and the
-  messages it sent through the owner's account with the voice each went out in, the guild of each guild
-  channel, and every person heard writing in each room. Beside it, `avatar-prefixes.txt` holds the avatar's
-  learnt marks, one a line (「The owner's account」).
+  room is answered by, the one person of each DM channel, the guild of each guild channel, every person heard
+  writing in each room, and the person road's rooms, accounts and sends (`docs/people.md`, 「Numbers」). Beside
+  it, `avatar-prefixes.txt` holds the avatar's learnt marks, one a line (「A person's voices」).
 - **The ranges:** room numbers count down from −8,000,000,000,000 and person numbers count up from
   8,000,000,000,000, each taking one past the furthest the counter has ever reached, so a number once given is
   never given again. A message number counts up from one within its room, past the highest the room was ever
@@ -318,8 +265,7 @@ flowchart TD
 - **A DM channel is a one-to-one with the agent.** A message with no guild sends the gateway to ask the
   platform for the channel, once a run for each such channel, and a channel whose type is a DM writes down
   its recipient as the person it is with, which is that person's private room (`docs/api.md`, 「Private
-  rooms」). A guild channel is nobody's.
-- **The owner's words** are filed under the person numbered for `BMO_DISCORD_OWNER_ID`.
+  rooms」). A guild channel is nobody's. Every person's DM is found this one way.
 - **A room, a person and a message are numbered in one place, whichever road came to it first.** The gateway's
   store gives the numbers, and the road that reaches a person's own account asks it for them across the seam: the
   channel behind a room, the number of a Discord account and the account behind a number, a room for a person's
@@ -362,59 +308,27 @@ Every refusal is a bmo-chat refusal code with its English sentence, answered wit
 |---|---|---|
 | no token is set | `not-ready` | |
 | a room this provider has not numbered | `platform` | "There is no room {room}." |
-| a voice whose account is not held or not confirmed, or a voice Discord has no account for | `platform` | "That account cannot send: {why}." |
-| a voice on the owner's account in a room that account does not answer | `platform` | "The owner's account does not answer room {room}." |
-| a kind the owner's account does not send | `platform` | "The owner's account does not send a {kind}." |
-| an edit through the owner's account of a message it did not send | `platform` | "The owner's account did not send message {message}." |
-| a `typing` send for an account the send names (`accountId`) | `platform` | "This provider shows typing only in the bot account and the owner's account, not for account {account}." |
+| a voice the gateway holds no account for: a person's voice, or one Discord has no account for | `platform` | "That account cannot send: {why}." |
+| a send in a person's voice that names no messenger account | `account-unavailable` | the policy's `messenger_unnamed` |
+| a `typing` send for an account the send names (`accountId`) | `platform` | "This provider shows typing only in the bot account, not for account {account}." |
 | a `human-avatar` send with no prefix, or a blank one | `platform` | "A human-avatar send needs a prefix, and this send names none." |
 | an edit, a reaction or a pin of a message this provider has not numbered | `platform` | "There is no message {message}." |
 | a sticker the pairing does not hold | `platform` | "No sticker is paired with {emoji}." |
 | a document larger than the dialect's `fileBytes` | `platform` | "The file {name} is {size} bytes, and Discord takes at most {limit}." |
-| an album in the deployment's own account or the owner's | `platform` | the policy's `bot_album` |
+| an album in the deployment's own account | `platform` | the policy's `bot_album` |
 | a send the declaration does not carry | `unsupported-capability` | |
 | a call carrying a person's messenger account | as `docs/people.md` states them | the road's own sentences, from `policy/discord.toml` |
 
 With no token set the provider is not configured, yet its health is ready, so the service answers what the
 base would otherwise turn away as not ready itself, without asking the gateway: a send is refused `not-ready`,
-a room is none this provider owns, a room's members are not held, and the owner has no room.
+a room is none this provider owns, a room's members are not held, and a person has no private room.
 
 ## Tests
 
-The person road's own tests are `docs/people.md`, 「Tests」.
-The health test holds the service's health: ready with no bot token, its reason naming the missing setting and
-every mode down, with a send, a room and the owner answered as an unconfigured provider answers them without
-asking the gateway; ready once a stand-in gateway answers ready with the token set; and not ready, with the
-`bot-account` mode waiting on it, where the stand-in gateway answers that Discord rejected the token. The
-declaration test holds the modes and the capabilities the service declares: `bot-account` active when its
-token is set, `human-reader` and `human-avatar` active once the gateway has confirmed the owner's account and
-inactive saying what they wait on otherwise, `own-account` unsupported with the terms' words whatever is set,
-and the ten capabilities, read from a stand-in gateway's answer about the owner's account, with what the person
-road adds to the declaration and what the two person voices wait on (`docs/people.md`, 「Tests」). The members test
-holds a room's members as a stand-in gateway lists them, its `not-found` passed on with the gateway's reason,
-and an unconfigured provider holding none without asking the gateway. The hearing test
-holds `peopleTyping` and `presence` declared as a stand-in gateway answers it hears each, and the service
-telling a stand-in receiving side a typing mark only of a room it listens to and a presence change only of the
-people who stand in one, a `whole` change whole. The room-modes test holds a room's voices narrowed to the
-active ones. The document test holds a document held on disk going to a stand-in gateway inline, and one
-larger than the file limit refused by its size without the gateway being asked. The gateway's owner-account test, against a stand-in Discord,
-holds the confirmation (the named account confirmed; another account, a refused token and an unset token not),
-a room offered the owner's voices only while the account is confirmed, a `human-avatar` send going out behind
-its prefix and a `human-reader` send exactly as given, both on the bare user token, the bot account's send on
-its `Bot ` scheme, a `human-avatar` send with a blank prefix refused, a line from the owner's account beginning
-with a learnt mark handed over under the room's identity in `human-avatar` with its tag left on, and the learnt
-marks read back from `avatar-prefixes.txt` by a store started again on the same folder. The gateway's bot-token test, against a stand-in Discord, holds the gateway's
-health: ready saying the token is not set where it is unset, not ready until Discord has answered, ready once
-Discord accepts the token and not ready, naming the rejection, once Discord refuses it. The gateway's typing-and-presence test
-holds a typing start told as a ten-second mark only in a numbered room and never of the bot account, the
-owner's typing start passed over within a mark's life of this provider typing through his account, a typing
-send for another account refused with nothing typed, the identify asking for the typing intents always and for
-presence only where it is granted, a fresh session's guilds told as one whole list with idle as `away`, do not
-disturb as `online` and a listed member with no presence as `offline`, and each person told beside the rooms
-they stand in. The gateway's members test, against a stand-in Discord, holds a DM listed as its recipient and
-the bot account, a guild channel as the bot account and every writer the socket delivered in it that Discord
-confirms, one Discord says is no longer a member left out and one never heard in the channel never asked, each
-named by nickname, display name or username, and a failure of Discord's answered as members not held, with its
-words. The language test, in both processes, holds every pack holding the same words with the same marks, and
-a language tag naming its pack by its language. The rest of the behaviour tests are deferred: no Discord test account is connected, so nothing here, the owner's account least of all, has been
-tried against a live Discord server.
+The person road's own tests are `docs/people.md`, 「Tests」. The service's tests, against a stand-in gateway, hold
+its health, the declaration's modes and capabilities (the two person voices standing on the person road alone),
+a room's members and modes, what its socket hears, and a document sent inline or refused by its size. The
+gateway's tests, against a stand-in Discord, hold the bot token's standing, typing and presence (a typing send in
+a person's voice or for another account refused), a room's members, a person's private room found the same way
+for everyone, and the person road's numbers and lines. The language test, in both processes, holds every pack
+holding the same words. No Discord test account is connected, so the rest of the behaviour tests are deferred.

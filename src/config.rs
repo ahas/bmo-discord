@@ -111,10 +111,6 @@ pub struct Config {
   pub receiver_url: String,
   /// The token the receiver's routes take.
   pub receiver_token: String,
-  /// The account number the owner's account stands under on the receiving side, which a send in a person's voice
-  /// names to go out in the owner's account where no person road stands; none where unset, and then no such send
-  /// goes out in it.
-  pub owner_account: Option<i64>,
 }
 
 impl Config {
@@ -128,7 +124,6 @@ impl Config {
       route_token: given("BMO_DISCORD_ROUTE_TOKEN").unwrap_or_default(),
       receiver_url: given("BMO_DISCORD_RECEIVER_URL").unwrap_or_default(),
       receiver_token: given("BMO_DISCORD_RECEIVER_TOKEN").unwrap_or_default(),
-      owner_account: given("BMO_DISCORD_OWNER_ACCOUNT").and_then(|id| id.parse().ok()),
     }
   }
 

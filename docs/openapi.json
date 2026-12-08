@@ -618,7 +618,7 @@
             }
           }
         ],
-        "description": "Answered from what the gateway holds: the channel BMO_DISCORD_OWNER_CHANNEL names for the owner's number, else a DM of the bot account the store has written down as the person's; no conversation is opened.",
+        "description": "Answered from what the gateway holds: a DM of the bot account the store has written down as the person's, the same for every person; no conversation is opened.",
         "responses": {
           "200": {
             "description": "The room to speak into to reach the person unprompted, or null where the gateway holds none.",
@@ -641,40 +641,6 @@
             }
           }
         }
-      }
-    },
-    "/owner-account": {
-      "get": {
-        "operationId": "ownerAccount",
-        "summary": "Whether the gateway has confirmed the owner's account",
-        "x-call": {
-          "language": "rust",
-          "name": "ownerAccount",
-          "answer": "ChatHealth"
-        },
-        "responses": {
-          "200": {
-            "description": "Whether the owner's account is confirmed (`ready`), why not where it is not, and the gateway's version.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "../../../base/chat/docs/openapi/provider.json#/components/schemas/ChatHealth"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "The error shape.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "../../../base/chat/docs/openapi/provider.json#/components/schemas/WireError"
-                }
-              }
-            }
-          }
-        },
-        "description": "Answered from the gateway's last confirmation of the owner's account with Discord (docs/discord.md, 「The owner's account」); answering it makes no call on Discord."
       }
     },
     "/hearing": {

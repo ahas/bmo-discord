@@ -12,7 +12,7 @@ use bmo_chat::{
 use bmo_discord::provider::DiscordProvider;
 use serde_json::json;
 
-use crate::stand_in::{closed_port, gateway, provider};
+use crate::stand_in::{Road, closed_port, gateway, provider, provider_over};
 
 const REJECTED: &str = "Discord rejected BMO_DISCORD_TOKEN: the current-user call answered 401";
 
@@ -94,8 +94,18 @@ async fn a_rejected_bot_token_is_not_ready_and_the_bot_account_waits_on_it() {
     standing(&rejected, ChatVoice::BotAccount),
     (ChatModeStanding::Inactive, Some(REJECTED.to_owned()))
   );
+
+  // A person's voices, where the road stands, wait on the bot account's socket all the same.
+  let holding = Road::new("rejected", Some("a-token-for-tests"), b"program");
+  let with_road = provider_over(
+    true,
+    gateway_health(false, Some(REJECTED)).await,
+    Some(holding.people(closed_port(), "http://127.0.0.1:9")),
+  );
+  with_road.read_gateway_health().await;
+
   assert_eq!(
-    standing(&rejected, ChatVoice::HumanReader),
+    standing(&with_road, ChatVoice::HumanReader),
     (ChatModeStanding::Inactive, Some(REJECTED.to_owned()))
   );
 }

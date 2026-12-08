@@ -132,7 +132,6 @@ async function delivered(authorId: string, messageId: string, text: string): Pro
     authorName: authorId,
     authorIsBot: authorId === botId,
     text,
-    nonce: null,
     sentAt: 1_700_000_000_000 + sent,
     files: [],
   };
@@ -174,9 +173,6 @@ beforeAll(async () => {
     BMO_DISCORD_TOKEN: botToken,
     BMO_DISCORD_SENDER_NAME: "tester",
   });
-  delete process.env.BMO_DISCORD_OWNER_ID;
-  delete process.env.BMO_DISCORD_OWNER_TOKEN;
-  delete process.env.BMO_DISCORD_OWNER_CHANNEL;
   holdChatMachine({ archive: store });
   guildRoom = await store.providerNumbers().providerChatId(discordKey, guildChannel, "general");
 });
@@ -335,10 +331,12 @@ test("an agent's line by an account the road speaks through is the agent's, and 
   // person's own words travels with the room as the provider knows it.
   expect(handed.map((one) => Object.keys(one.room).length)).toEqual([0, 0, 2, 2]);
   expect(handed[3]?.room).toEqual({ identity, privateTo: null });
-  // The marked line the store held no record of is written down as the agent's, so it is known as one after a
-  // restart too, and a room the road merely speaks through is never taken for the owner's.
+  // The marked line the store held no record of is written down as the agent's, and the mark is learnt into the
+  // data folder, so both are known after a restart too.
   expect(await store.messages().personSendVoice(discordKey, guildRoom, "6103")).toBe("human-avatar");
-  expect(await store.chats().ownerHeard(discordKey, guildRoom)).toBe(false);
+  const reopened = new Store(folder, async () => {});
+  expect(reopened.avatarMarks().leading("[agent] typed after a restart")).toBe("[agent]");
+  reopened.close();
   expect(posted).toEqual([]);
   // A send Discord answered with no message leaves nothing numbered.
   expect(await discordProvider.personSend({

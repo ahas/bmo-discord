@@ -4,17 +4,17 @@
 
 The Discord chat provider, `bmo-discord`. It is Discord to the chat receiver, through the chat protocol of the
 base library `bmo-chat`: it declares its read modes, what it can do and the dialect its rooms read, reads its
-rooms through the bot account, sends the verbs it declares, and hands what its rooms say to the receiver. The
-owner's own account sends in the `human-reader` and `human-avatar` voices once the gateway has confirmed it; no
-account made for the agent is run, since Discord's terms forbid automating one.
+rooms through the bot account, sends the verbs it declares, and hands what its rooms say to the receiver. Each
+person's own account speaks in the `human-reader` and `human-avatar` voices on their own node, the same way for
+every person; no account made for the agent is run, since Discord's terms forbid automating one.
 
 ## Tests and the test account
 
 - **Most behaviour tests are deferred.** The suite holds the declaration, room-modes, hearing, health,
-  document-send and members tests against a stand-in gateway, and the gateway's bot-token, owner-account,
-  typing-and-presence, members and private-room tests against a stand-in Discord.
+  document-send and members tests against a stand-in gateway, and the gateway's bot-token, typing-and-presence,
+  members and private-room tests against a stand-in Discord.
 - **The declaration test** holds the modes and the capabilities the service declares, whatever tokens are set
-  and whatever the gateway answers about the owner's account.
+  and whatever the gateway answers.
 - **The hearing test** holds `peopleTyping` and `presence` declared as the gateway answers it hears each, and
   the service telling a typing mark or a presence change only of a room the receiving side listens to.
 - **The health test** holds the service ready with no Discord application, its reason naming the missing
@@ -27,11 +27,9 @@ account made for the agent is run, since Discord's terms forbid automating one.
 - **The bot-token test** (`gateway/tests/`) holds the gateway's health ready saying the token is not set where it
   is unset, ready once Discord accepts the token, and not ready, naming the rejection, once Discord refuses it.
 - **The typing-and-presence test** (`gateway/tests/`) holds a typing start told as a ten-second mark in a
-  numbered room, never of the bot account or of the provider's own typing through the owner's account, a typing
-  send for another account refused, the identify's intents, a fresh session's guilds told as one whole list with
-  Discord's states mapped, and each person told beside the rooms they stand in.
-- **The owner-account test** (`gateway/tests/`) holds the gateway's confirmation of the owner's account and the
-  prefix a `human-avatar` send carries, which a `human-reader` send does not.
+  numbered room, never of the bot account, a typing send in a person's voice refused, the identify's intents, a
+  fresh session's guilds told as one whole list with Discord's states mapped, and each person told beside the
+  rooms they stand in.
 - **The gateway's members test** (`gateway/tests/`) holds a DM's members as its recipient and the bot account,
   and a guild channel's as the bot account and the writers Discord still holds, each named by nickname, display
   name or username.
@@ -45,8 +43,8 @@ account made for the agent is run, since Discord's terms forbid automating one.
 | Folder | Holds |
 |---|---|
 | `src/` | the service's own package: the declaration, the `discord-markdown` dialect, the protocol's routes, the receiver link, the road that reaches a person's own account on their own node with the program it carries there (`bin/discord-person.rs`), and the generated client of the gateway (`seam.rs`) |
-| `gateway/` | the gateway, a bun package holding the bot account's socket, the owner's account's token, the REST calls, the provider's number store — the person road's rooms, people and messages among them — and the generated client of the service (`seam.ts`), with its tests in `gateway/tests/` |
-| `policy/` | the provider's fixed values: its capabilities, the terms' words the `own-account` mode is declared unsupported with, the owner's account's pace, the person road's credential, node program, pace and refusals, the ranges its numbers fall in, and its dialect's limit and writing sentence |
+| `gateway/` | the gateway, a bun package holding the bot account's socket, the REST calls, the provider's number store — the person road's rooms, people and messages among them — and the generated client of the service (`seam.ts`), with its tests in `gateway/tests/` |
+| `policy/` | the provider's fixed values: its capabilities, the terms' words the `own-account` mode is declared unsupported with, the person road's credential, node program, pace and refusals, the ranges its numbers fall in, and its dialect's limit and writing sentence |
 | `lang/` | the words a person reads that this provider draws: the platform's label and the marks a message is handed over with |
 | `tools/` | `generate.ts`, which writes both clients from `docs/openapi.json` |
 | `ops/` | `person-build.sh`, which builds the program carried to a person's node for Linux and for Windows and lays it into the release |
