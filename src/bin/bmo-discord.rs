@@ -1,5 +1,5 @@
-//! The service's binary (docs/boundary-api.md, 「Commands」): `node-caller` readies the person road as a
-//! deployment's step, `serve` answers the provider's routes and the
+//! The service's binary (docs/boundary-api.md, 「Commands」): `node-caller` readies the person road and
+//! `settle-settings` settles an earlier release's settings, each as a deployment's step, `serve` answers the provider's routes and the
 //! gateway's hand-overs until the unit tells it to stop, and `health` ends 0 only where the served service
 //! answers ready, which a deployment waits on. Both read the environment the deployment's env file supplies.
 
@@ -34,6 +34,13 @@ enum Command {
   /// The person road readied under the data root, as a deployment's step: the caller token, the caller's
   /// declaration to the node service and the env file's lines, each where it is missing.
   NodeCaller {
+    /// The data root, `~/` standing for the home.
+    #[arg(long)]
+    data_root: String,
+  },
+  /// An earlier release's settings settled under the data root, as a deployment's step before the flip: the
+  /// person's account it held on this machine moved to where any person's stands, and its keys taken out.
+  SettleSettings {
     /// The data root, `~/` standing for the home.
     #[arg(long)]
     data_root: String,
@@ -173,6 +180,95 @@ async fn node_caller(data_root: &str) -> Result<(), String> {
   Ok(())
 }
 
+/// The release this binary stands in: the folder above its `bin/`.
+fn release_folder() -> Result<std::path::PathBuf, String> {
+  let exe = std::env::current_exe().map_err(|why| format!("the binary's own path is not known: {why}"))?;
+
+  exe
+    .parent()
+    .and_then(std::path::Path::parent)
+    .map(std::path::Path::to_path_buf)
+    .ok_or_else(|| format!("{} stands in no release folder", exe.display()))
+}
+
+/// The gateway's store asked, through the release's own gateway, to write a DM channel down as its person's
+/// private room; its line once the store reads it back.
+fn record_room(
+  release: &std::path::Path,
+  data: &std::path::Path,
+  channel: &str,
+  user: &str,
+) -> Result<String, String> {
+  let script = release.join("gateway").join("src").join("settle.ts");
+  let answer = std::process::Command::new("bun")
+    .arg(&script)
+    .arg("--data")
+    .arg(data)
+    .args(["--channel", channel, "--person", user])
+    .output()
+    .map_err(|why| format!("bun could not run {}: {why}", script.display()))?;
+  let said = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
+
+  if answer.status.success() {
+    Ok(said(&answer.stdout))
+  } else {
+    Err(format!(
+      "the store did not take the private room ({}): {}",
+      answer.status,
+      said(&answer.stderr)
+    ))
+  }
+}
+
+/// An earlier release's settings settled, each thing done said by its name and never its value.
+async fn settle_settings(data_root: &str) -> Result<(), String> {
+  use bmo_discord::settle_settings::{AccountMove, RoomMove, account_service, settle};
+
+  let release = release_folder()?;
+  let root = bmo_discord::node_caller::data_root(data_root);
+  let record =
+    |data: &std::path::Path, channel: &str, user: &str| record_room(&release, data, channel, user);
+  let settled = settle(&root, || account_service(&root), &record).await?;
+
+  if settled.dropped.is_empty() {
+    println!(
+      "bmo-discord: the env file holds no key an earlier release read for a person's account; nothing to settle"
+    );
+    return Ok(());
+  }
+
+  match &settled.account {
+    AccountMove::NoneHeld => println!("bmo-discord: no token stood to move"),
+    AccountMove::Moved {
+      account,
+      node,
+      messenger_set,
+      sign_in_set,
+    } => {
+      let messenger = if *messenger_set { "is set to read" } else { "stood already, reading" };
+      let sign_in = if *sign_in_set { "is written from the token" } else { "stood already and stays" };
+
+      println!(
+        "bmo-discord: account {account}'s Discord messenger account {messenger} through node {node}"
+      );
+      println!("bmo-discord: account {account}'s own sign-in {sign_in}");
+    }
+  }
+
+  match &settled.room {
+    RoomMove::NoneNamed => println!("bmo-discord: no DM channel stood to record"),
+    RoomMove::Written(line) => println!("bmo-discord: {line}"),
+  }
+
+  println!("bmo-discord: taken out of the env file: {}", settled.dropped.join(", "));
+
+  if let Some(kept) = &settled.kept {
+    println!("bmo-discord: the env file as it stood is kept as {}", kept.display());
+  }
+
+  Ok(())
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
   let cli = Cli::parse();
@@ -181,6 +277,7 @@ async fn main() -> ExitCode {
     Command::Serve => serve().await,
     Command::Health => health().await,
     Command::NodeCaller { data_root } => node_caller(&data_root).await,
+    Command::SettleSettings { data_root } => settle_settings(&data_root).await,
   };
 
   match ended {

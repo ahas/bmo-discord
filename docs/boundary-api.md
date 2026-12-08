@@ -197,10 +197,32 @@ bearer into every declared file holding the old one, this provider's env file an
 them, and restarts the units reading it, and
 `bmo install --rotate discord.node-caller` (`docs/people.md`, 「Standing up the road」).
 
+## Settings from an earlier release
+
+An earlier release held one person's own Discord account on the service's machine, under `BMO_DISCORD_OWNER_ID`,
+`_CHANNEL`, `_ACCOUNT`, `_TOKEN` and `_PACE_MS`. This release reads none of them, and every person's account is the
+messenger account they set, on their own node. Before a release goes live, the deployment's `settle-settings`
+step moves what those keys held to where any person's stands, through the account service's own routes (its
+address and bearer as `[settle]` in `policy/discord.toml` names them):
+
+- the account's Discord messenger account is set to read through a node, the account service picking the node,
+  where the person has set none;
+- the token is written as the person's own sign-in, `discord-sign-in` in their own space, where they have set
+  none, and read back from `BMO_DISCORD_PEOPLE_SECRETS`;
+- the DM channel is written down as the person's private room in the gateway's store (`gateway/src/settle.ts`),
+  as the socket writes down any person's DM once it hears a line in it;
+- the keys come out of the env file, the file as it stood kept as `env/discord.env.before-settle`.
+
+Each move is read back before the next and the env file is written last, so a move that fails leaves the file as it
+stood and stops the deployment before its flip; a second run finds each move standing. An env file with none of the
+keys is left as it stands, and no value is printed.
+
 ## Commands
 
-The service's binary, `bmo-discord`, has three verbs: `node-caller --data-root <dir>` readies the person road
-as a deployment's step (`docs/people.md`, 「Standing up the road」), `serve` runs the service, and `health` answers 0 once the
+The service's binary, `bmo-discord`, has four verbs: `node-caller --data-root <dir>` readies the person road
+as a deployment's step (`docs/people.md`, 「Standing up the road」), `settle-settings --data-root <dir>` settles
+what an earlier release's settings left (「Settings from an earlier release」), `serve` runs the service, and
+`health` answers 0 once the
 running service's own `GET /health` says ready, for the deployment's health check. Where the ready answer
 carries a reason, such as a provider with no Discord application, `health` prints it on one line. It answers 1,
 with the reason, where the service does not answer or answers not ready.

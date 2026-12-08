@@ -53,6 +53,19 @@ units = ["deploy/*.service"]
 # Answers 0 once the service's own /health says ready, in the environment the release links.
 health = "set -a; . ~/.local/share/bmo-discord/deploy/discord.env; ~/.local/share/bmo-discord/deploy/bin/bmo-discord health"
 
+# The settings an earlier release left, settled before the new release starts on them: the one person's account
+# an earlier release held on this machine under `BMO_DISCORD_OWNER_*` moved to where any person's stands, through
+# the account service's own routes, his DM channel written down as his private room, and the keys taken out, the
+# env file as it stood kept as `env/discord.env.before-settle`. A move that cannot be made stops the deployment
+# before the flip, the file as it stood (docs/boundary-api.md, 「Settings from an earlier release」).
+[[deploy.step]]
+id = "settle-settings"
+phase = "before-flip"
+command = '''
+set -eu
+PATH="$HOME/.bun/bin:$PATH" bin/bmo-discord settle-settings --data-root ~/.local/share/bmo/data
+'''
+
 # The person road readied from the release before it goes live: the caller token, the caller's declaration in the
 # node service's callers' folder and the env file's lines, each where it is missing (docs/people.md,
 # 「Standing up the road」).

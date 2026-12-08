@@ -14,4 +14,5 @@ mod person_resident;
 mod person_run;
 mod road;
 mod room_modes;
+mod settle_settings;
 mod stand_in;

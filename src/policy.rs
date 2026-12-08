@@ -156,6 +156,16 @@ pub struct Policy {
   pub dialect: DialectPolicy,
   pub people: PeoplePolicy,
   pub node_caller: NodeCallerPolicy,
+  pub settle: SettlePolicy,
+}
+
+/// Where a deployment settling an earlier release's settings finds the account service: its env file and the key
+/// of its address there, and its token file, each under the data root.
+#[derive(Debug, Deserialize)]
+pub struct SettlePolicy {
+  pub account_env: String,
+  pub account_address_key: String,
+  pub account_token_file: String,
 }
 
 /// How a deployment readies the person road: paths under the data root, the caller's name and its

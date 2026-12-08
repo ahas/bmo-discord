@@ -18,6 +18,7 @@ pub mod private_file;
 pub mod provider;
 pub mod routes;
 pub mod seam;
+pub mod settle_settings;
 
 /// The version the provider's health and its command name: the set's version the build was made at, which
 /// the testbed hands the build as `BMO_VERSION`, else the manifest's placeholder (bmo-chat's

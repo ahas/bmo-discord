@@ -154,3 +154,11 @@ callers_folder = "env/node-callers"
 node_config = "env/node.toml"
 env_file = "env/discord.env"
 node_unit = "bmo-node.service"
+
+# How a deployment settles an earlier release's settings (docs/boundary-api.md, 「Settings from an earlier
+# release」): the account service a person's account is moved through, as its install writes it for the units that
+# ask it, by its address's key in its env file and its token file, both under the data root.
+[settle]
+account_env = "env/web.env"
+account_address_key = "WEB_ADDRESS"
+account_token_file = "env/web.token"
