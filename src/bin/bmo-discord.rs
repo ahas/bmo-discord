@@ -72,16 +72,13 @@ async fn stopped() {
 /// The service stood up from the environment: the provider watching the gateway, and the routes served on
 /// the loopback, until a stop ends the process.
 async fn serve() -> Result<(), String> {
-  let config = Config::from_environment();
-  let missing = config.missing();
-
-  if !missing.is_empty() {
-    for name in missing {
-      eprintln!("discord: {name} is not set");
+  let config = Config::from_environment().map_err(|faults| {
+    for fault in faults {
+      eprintln!("discord: {fault}");
     }
 
-    return Err("the configuration is incomplete".to_owned());
-  }
+    "the configuration is incomplete".to_owned()
+  })?;
 
   let gateway = Gateway::new(config.gateway_port, config.route_token.as_str());
   let port = config.port;
@@ -119,11 +116,7 @@ async fn serve() -> Result<(), String> {
 
 /// The served service asked whether it is ready, for a deployment to wait on.
 async fn health() -> Result<(), String> {
-  let config = Config::from_environment();
-
-  if config.route_token.is_empty() {
-    return Err("BMO_DISCORD_ROUTE_TOKEN is not set".to_owned());
-  }
+  let config = Config::from_environment().map_err(|faults| faults.join("; "))?;
 
   let answer = reqwest::Client::builder()
     .no_proxy()
@@ -153,7 +146,7 @@ async fn health() -> Result<(), String> {
 /// The person road readied; a declaration newly laid restarts the node service where it runs, so it takes the
 /// caller up now rather than at its own next start.
 async fn node_caller(data_root: &str) -> Result<(), String> {
-  let readied = bmo_discord::node_caller::ready(&bmo_discord::node_caller::data_root(data_root))?;
+  let readied = bmo_discord::node_caller::ready(&bmo_discord::node_caller::data_root(data_root)?)?;
 
   for line in &readied.said {
     println!("bmo-discord: {line}");
@@ -225,7 +218,7 @@ async fn settle_settings(data_root: &str) -> Result<(), String> {
   use bmo_discord::settle_settings::{AccountMove, RoomMove, account_service, settle};
 
   let release = release_folder()?;
-  let root = bmo_discord::node_caller::data_root(data_root);
+  let root = bmo_discord::node_caller::data_root(data_root)?;
   let record =
     |data: &std::path::Path, channel: &str, user: &str| record_room(&release, data, channel, user);
   let settled = settle(&root, || account_service(&root), &record).await?;

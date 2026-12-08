@@ -117,7 +117,9 @@ flowchart LR
 - **A sign-in Discord will not take now is held,** so no run asks it again in vain: a wrong login, a wrong or
   missing code, until the sign-in changes; a sign-in from a new place, until the person approves it in Discord's
   mail or ten minutes pass; a captcha or another refusal, for an hour. Every refusal answers in Discord's own
-  words. A rate limit fails with the seconds Discord asked for.
+  words. A rate limit fails with the seconds Discord asked for, and a sign-in rate-limited is held for them;
+  where Discord named none, the call fails saying so (`rate_limited_unnamed`) and the sign-in is held for the
+  policy's `rate_limit_hold_seconds`.
 
 ## What a run does
 
@@ -225,7 +227,7 @@ flowchart LR
   private to the other party and titled by their name; a group conversation's under the same, private to
   nobody and titled by its name or its people's. A guild channel's room is the channel's own, numbered
   under its bare id as the bot's socket numbers it, titled by the channel's name, with the account's number as
-  its identity. A guild channel the bot account reads itself (it is in the channel's guild as its own socket
+  its identity. A room whose lines carried no title answers none; the bot account is not asked for it. A guild channel the bot account reads itself (it is in the channel's guild as its own socket
   last said, and Discord shows it the channel, asked once every ten minutes; a guild the socket says it is not
   in settles it with no call) is the bot's socket's, and the line is left. A line handed
   before is handed once. A line the gateway took is let go with the next pump, so a line is lost to neither a

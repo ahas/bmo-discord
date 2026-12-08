@@ -113,6 +113,8 @@ pub struct PeoplePolicy {
   pub bot_album: String,
   /// A picture by an address the service could not fetch, naming it and why.
   pub picture_unfetched: String,
+  /// The name a picture goes up under where its address names no file.
+  pub picture_name: String,
   /// Discord refusing a message as too large, naming each file it carried with its kind and size.
   pub files_too_large: String,
   /// A send into one person's own room under another account, or under none.
@@ -141,6 +143,9 @@ pub struct PeoplePolicy {
   pub discord_refused: String,
   pub discord_failed: String,
   pub rate_limited: String,
+  pub rate_limited_unnamed: String,
+  /// How long a sign-in Discord rate-limited is held where its answer names no wait, in seconds.
+  pub rate_limit_hold_seconds: u64,
 }
 
 /// What `policy/discord.toml` holds.
@@ -152,6 +157,8 @@ pub struct Policy {
   pub user_accounts: String,
   /// A conversation started in the deployment's own account, which it never is.
   pub own_start: String,
+  /// A send in the bot account's voice where no bot token is set.
+  pub bot_unconfigured: String,
   pub numbering: NumberingPolicy,
   pub dialect: DialectPolicy,
   pub people: PeoplePolicy,
@@ -179,6 +186,7 @@ pub struct NodeCallerPolicy {
   pub node_config: String,
   pub env_file: String,
   pub node_unit: String,
+  pub secrets_folder: String,
 }
 
 /// The words of a template with its `{marks}` filled; a mark it is not given stays as it is written.
@@ -209,9 +217,13 @@ pub static POLICY: LazyLock<Policy> = LazyLock::new(|| {
     .expect("policy/discord.toml reads as the provider's policy")
 });
 
-/// The words of the pack for a language the repository ships, `ko`'s for any other.
+/// The words of the pack for a language the repository ships, as `pack_language` names one. A language no pack
+/// is shipped for is a fault of the caller's, which panics.
 pub fn words_in(language: &str) -> Words {
-  let (_, pack) = PACKS.iter().find(|(shipped, _)| *shipped == language).unwrap_or(&PACKS[0]);
+  let (_, pack) = PACKS
+    .iter()
+    .find(|(shipped, _)| *shipped == language)
+    .unwrap_or_else(|| panic!("no language pack is shipped for {language:?}"));
 
   toml::from_str(pack).expect("every pack under lang/ reads as the provider's words")
 }

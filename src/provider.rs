@@ -580,7 +580,20 @@ impl ChatProvider for DiscordProvider {
       return Ok(ChatSendResult::Refused(refusal));
     }
 
-    // An unconfigured provider sends nothing; the base does not turn the send away, since its health is ready.
+    // A send in the bot account's voice, named or by naming none and no account (docs/discord.md, 「Which account
+    // answers a room」), is refused where no bot token is set: no person's account speaks in its place.
+    if !self.config.bot_token
+      && request.messenger_account.is_none()
+      && matches!(request.mode, None | Some(ChatVoice::BotAccount))
+    {
+      return Ok(ChatSendResult::Refused(ChatRefusal::AccountUnavailable {
+        label: self.label().to_owned(),
+        detail: POLICY.bot_unconfigured.clone(),
+      }));
+    }
+
+    // An unconfigured provider sends nothing else either; the base does not turn the send away, since its health
+    // is ready.
     if self.configured().is_some() {
       return Ok(ChatSendResult::Refused(ChatRefusal::NotReady {
         label: self.label().to_owned(),

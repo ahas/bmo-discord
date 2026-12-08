@@ -82,7 +82,7 @@ impl Road {
       node_url: format!("http://127.0.0.1:{node_port}"),
       node_token_file: self.holding.join("discord-node.token"),
       secrets: self.secrets.clone(),
-      program_dir: Some(self.programs.clone()),
+      program_dir: self.programs.clone(),
       api: api.to_owned(),
       socket: "ws://127.0.0.1:9".to_owned(),
       client: "test-road".to_owned(),

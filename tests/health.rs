@@ -1,5 +1,6 @@
 //! The service's health (docs/api.md, 「Health」): ready with no Discord application, its reason naming the
-//! missing setting and every mode down, with a send, a room and a person's private room answered without asking the gateway;
+//! missing setting and every mode down, with a send, a room and a person's private room answered without asking
+//! the gateway, a send in the bot account's voice refused saying the bot account is not configured;
 //! ready once the gateway answers ready with the token set; and not ready where the gateway does not answer or
 //! answers that Discord rejected the token, the bot account's mode waiting on the same.
 
@@ -9,6 +10,7 @@ use bmo_chat::{
   ChatHealth, ChatModeStanding, ChatProvider, ChatRefusal, ChatSend, ChatSendRequest, ChatSendResult,
   ChatVoice,
 };
+use bmo_discord::policy::POLICY;
 use bmo_discord::provider::DiscordProvider;
 use serde_json::json;
 
@@ -67,6 +69,15 @@ async fn an_unconfigured_provider_answers_a_send_a_room_and_a_private_room_witho
 
   assert!(matches!(
     unconfigured.send(text_send()).await,
+    Ok(ChatSendResult::Refused(ChatRefusal::AccountUnavailable { detail, .. })) if detail == POLICY.bot_unconfigured
+  ));
+  assert!(matches!(
+    unconfigured
+      .send(ChatSendRequest {
+        mode: Some(ChatVoice::HumanReader),
+        ..text_send()
+      })
+      .await,
     Ok(ChatSendResult::Refused(ChatRefusal::NotReady { .. }))
   ));
   assert!(matches!(unconfigured.room(-8_000_000_000_000).await, Ok(None)));

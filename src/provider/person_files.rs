@@ -18,14 +18,15 @@ use crate::policy::{POLICY, fill};
 pub(super) const PICTURE: &str = "picture";
 pub(super) const FILE: &str = "file";
 
-/// The name a picture is shown under where its address names none.
-const PICTURE_NAME: &str = "picture";
-
 /// How long one picture's fetch may take.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
 
-static FETCHER: LazyLock<reqwest::Client> =
-  LazyLock::new(|| reqwest::Client::builder().timeout(FETCH_TIMEOUT).build().unwrap_or_default());
+static FETCHER: LazyLock<reqwest::Client> = LazyLock::new(|| {
+  reqwest::Client::builder()
+    .timeout(FETCH_TIMEOUT)
+    .build()
+    .expect("a client with a timeout alone always builds")
+});
 
 /// One file a send attaches: the name Discord shows it under, its kind, and its bytes.
 pub(super) struct Outgoing {
@@ -198,7 +199,7 @@ impl DiscordProvider {
       .path_segments()
       .and_then(|mut parts| parts.next_back().map(str::to_owned))
       .filter(|part| !part.is_empty())
-      .unwrap_or_else(|| PICTURE_NAME.to_owned());
+      .unwrap_or_else(|| POLICY.people.picture_name.clone());
     let name = named(&last, mime.as_deref());
     let limit = POLICY.dialect.file_bytes;
 

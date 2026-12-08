@@ -161,6 +161,10 @@ async fn move_account(
   let account: i64 = env_file_value(text, ACCOUNT_KEY)
     .and_then(|value| value.parse().ok())
     .ok_or_else(|| format!("{TOKEN_KEY} stands with no account number in {ACCOUNT_KEY} to move it to"))?;
+  // The people's secret space the env file names, else the one the node-caller step writes there
+  // (`policy/discord.toml`, `[node_caller]`), since this step runs before it.
+  let secrets = env_file_value(text, SECRETS_KEY)
+    .map_or_else(|| Ok(root.join(&POLICY.node_caller.secrets_folder)), |folder| expand_home(&folder))?;
   let service = service()?;
   let client = reqwest::Client::builder()
     .no_proxy()
@@ -168,8 +172,6 @@ async fn move_account(
     .map_err(|why| format!("no client could be made for the account service: {why}"))?;
   let (node, messenger_set) = set_messenger(&client, &service, account).await?;
   let sign_in_set = set_sign_in(&client, &service, account, &token).await?;
-  let secrets =
-    env_file_value(text, SECRETS_KEY).map_or_else(|| root.join("env"), |folder| expand_home(&folder));
   let file = secrets.join("users").join(account.to_string()).join(&POLICY.people.secret);
   let read = std::fs::read_to_string(&file)
     .map_err(|why| format!("account {account}'s sign-in {} does not read back: {why}", file.display()))?;
@@ -249,7 +251,14 @@ async fn discord_node(
 
   Ok(match &item["account"] {
     Value::Null => None,
-    held => Some(held["node"].as_str().unwrap_or_default().to_owned()),
+    held => Some(
+      held["node"]
+        .as_str()
+        .ok_or_else(|| {
+          format!("the account service's {} messenger account names no node", crate::provider::KEY)
+        })?
+        .to_owned(),
+    ),
   })
 }
 
@@ -310,8 +319,8 @@ fn move_room(text: &str, record_room: RecordRoom<'_>) -> Result<RoomMove, String
     return Ok(RoomMove::NoneNamed);
   };
   let data = env_file_value(text, DATA_KEY)
-    .map(|folder| expand_home(&folder))
-    .ok_or_else(|| format!("{CHANNEL_KEY} stands with no {DATA_KEY} naming the store it is written in"))?;
+    .ok_or_else(|| format!("{CHANNEL_KEY} stands with no {DATA_KEY} naming the store it is written in"))
+    .and_then(|folder| expand_home(&folder))?;
 
   record_room(&data, &channel, &user).map(RoomMove::Written)
 }
@@ -355,7 +364,7 @@ fn rewrite(env_file: &Path, text: &str) -> Result<PathBuf, String> {
 }
 
 /// A folder as a setting writes it, `~/` standing for the home.
-fn expand_home(given: &str) -> PathBuf {
+fn expand_home(given: &str) -> Result<PathBuf, String> {
   crate::node_caller::data_root(given)
 }
 

@@ -79,7 +79,8 @@ Discord has not accepted it.
 - **One gateway connection, the bot account's, kept open**: the hello names the beat, the socket heartbeats on
   it, and a dropped socket is opened again with growing delay.
 - **A session is resumed where the platform lets it** and started fresh where it does not, so a blip does not
-  deliver a room's messages twice or lose them.
+  deliver a room's messages twice or lose them. It is resumed only at the address the session's ready named; a
+  ready naming none keeps no session to resume.
 - **A refused intent is not a blip.** The close code that says a privileged intent is not enabled, met while
   the identify asked for presence, takes the presence intent away and opens the socket again without it; met
   without it, the code stops the bot account's socket, with one line naming MESSAGE_CONTENT, instead of
@@ -306,7 +307,8 @@ Every refusal is a bmo-chat refusal code with its English sentence, answered wit
 
 | Where | Code | Detail |
 |---|---|---|
-| no token is set | `not-ready` | |
+| no token is set: a send in the `bot-account` voice, or naming no voice and no account | `account-unavailable` | the policy's `bot_unconfigured` |
+| no token is set: any other send | `not-ready` | |
 | a room this provider has not numbered | `platform` | "There is no room {room}." |
 | a voice the gateway holds no account for: a person's voice, or one Discord has no account for | `platform` | "That account cannot send: {why}." |
 | a send in a person's voice that names no messenger account | `account-unavailable` | the policy's `messenger_unnamed` |
@@ -320,8 +322,9 @@ Every refusal is a bmo-chat refusal code with its English sentence, answered wit
 | a call carrying a person's messenger account | as `docs/people.md` states them | the road's own sentences, from `policy/discord.toml` |
 
 With no token set the provider is not configured, yet its health is ready, so the service answers what the
-base would otherwise turn away as not ready itself, without asking the gateway: a send is refused `not-ready`,
-a room is none this provider owns, a room's members are not held, and a person has no private room.
+base would otherwise turn away as not ready itself, without asking the gateway: a send in the bot account's voice
+is refused saying the bot account is not configured, any other send is refused `not-ready`, a room is none this
+provider owns, a room's members are not held, and a person has no private room.
 
 ## Tests
 

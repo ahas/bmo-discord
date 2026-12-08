@@ -147,7 +147,15 @@ export function openGateway(account: { token: string }, listener: GatewayListene
       if (typeof frame.s === "number") seq = frame.s;
 
       if (frame.op === gatewayOps.hello) {
-        const every = (frame.d as { heartbeat_interval?: number } | undefined)?.heartbeat_interval ?? 41_250;
+        const every = (frame.d as { heartbeat_interval?: unknown } | undefined)?.heartbeat_interval;
+
+        // A hello that names no beat leaves nothing to keep the socket alive by: it is closed and opened again.
+        if (typeof every !== "number" || every <= 0) {
+          console.error("discord: the gateway's hello named no heartbeat interval; the socket is opened again");
+          opening.close();
+
+          return;
+        }
 
         beat(every);
 
@@ -179,9 +187,16 @@ export function openGateway(account: { token: string }, listener: GatewayListene
         const ready = frame.d as { session_id?: string; resume_gateway_url?: string } | undefined;
 
         delay = reconnectMinMs;
-        session = ready?.session_id === undefined
+        // A session is resumed only at the address Discord named for it; a ready naming none keeps no session, and
+        // the next connection identifies afresh.
+        session = ready?.session_id === undefined || ready.resume_gateway_url === undefined
           ? null
-          : { id: ready.session_id, resumeUrl: `${ready.resume_gateway_url ?? gatewayUrl}/?v=10&encoding=json` };
+          : { id: ready.session_id, resumeUrl: `${ready.resume_gateway_url}/?v=10&encoding=json` };
+
+        if (session === null) {
+          console.error("discord: the gateway's ready named no session or no resume address; a dropped socket identifies afresh");
+        }
+
         console.log("discord: gateway session open (bot account)");
         guarded("a session's start", () => listener.opened(readyGuilds(frame)));
 

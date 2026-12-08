@@ -184,7 +184,12 @@ async fn pump(road: Arc<PersonRoad>, gateway: Gateway, read_sets: ReadSets, acco
   };
 
   loop {
-    let read = read_sets.lock().ok().and_then(|sets| sets.get(&account).cloned()).unwrap_or_default();
+    let read = read_sets
+      .lock()
+      .unwrap_or_else(std::sync::PoisonError::into_inner)
+      .get(&account)
+      .cloned()
+      .unwrap_or_default();
 
     match road.pump(account, &messenger, taken.clone(), read).await {
       PersonAnswer::Done {

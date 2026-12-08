@@ -12,6 +12,11 @@ user_accounts = "Automating normal user accounts (generally called \"self-bots\"
 # the channels it was invited to, and opens no new one as itself (docs/people.md, 「Which calls take it」).
 own_start = "Discord starts a conversation in a person's own account alone, never in its own."
 
+# The detail of the `account-unavailable` refusal of a send in the bot account's voice, named or by naming none,
+# where the deployment sets no bot token: no person's account speaks in its place (docs/discord.md, 「Which
+# account answers a room」).
+bot_unconfigured = "The bot account is not configured: BMO_DISCORD_TOKEN is not set, and no other account speaks in its place."
+
 # How long a typing mark the bot account's socket hears stands, in milliseconds: Discord's own ten seconds, which
 # it renews while a person keeps writing and never takes off (docs/discord.md, 「Typing and presence」).
 typing_lasts_ms = 10000
@@ -122,6 +127,9 @@ messenger_unnamed = "The send in a person's voice names an account and no messen
 person_verb = "A person's own Discord account sends words, pictures and files alone."
 bot_album = "Discord's own account sends no album; several pictures in one message go through a person's own account."
 picture_unfetched = "The picture {address} could not be fetched: {why}"
+# The name a picture a person's account sends goes up under where its address names no file, before the type its
+# answer names is put after it.
+picture_name = "picture"
 files_too_large = "Discord refused the message as too large for this account ({files}): {said}"
 person_room = "Room {room} is a person's own one-to-one and takes sends through that person's messenger account alone."
 sign_in_unreadable = "The Discord sign-in of account {account} could not be read ({why}); set the account's login and password in the messenger account."
@@ -141,6 +149,9 @@ token_refused = "Discord will not take this account's token, or will not let it 
 discord_refused = "Discord refused the call ({status}): {said}"
 discord_failed = "Discord could not be reached, or answered a failure of its own: {why}"
 rate_limited = "Discord rate-limited this account for {seconds} seconds: {said}"
+rate_limited_unnamed = "Discord rate-limited this account and named no wait: {said}"
+# How long a sign-in Discord rate-limited is held where its answer names no wait, in seconds.
+rate_limit_hold_seconds = 60
 
 # How a deployment readies the person road (docs/people.md, 「Standing up the road」): the paths
 # under the data root the deployment's step writes where they do not stand, the caller name it declares itself to
@@ -154,6 +165,9 @@ callers_folder = "env/node-callers"
 node_config = "env/node.toml"
 env_file = "env/discord.env"
 node_unit = "bmo-node.service"
+# The people's secret space the step writes as `BMO_DISCORD_PEOPLE_SECRETS` where the env file names none, and the
+# one an earlier release's settling reads a moved sign-in back from where its env file names none.
+secrets_folder = "env"
 
 # How a deployment settles an earlier release's settings (docs/boundary-api.md, 「Settings from an earlier
 # release」): the account service a person's account is moved through, as its install writes it for the units that

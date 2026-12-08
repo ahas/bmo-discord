@@ -505,7 +505,8 @@ async function personChannelRoomOf(archive: Store, chatId: number, channelId: st
     owns: true,
     identity: null,
     privateTo: null,
-    title: marked.title === "" ? await roomTitle(channelId) : marked.title,
+    // The title its lines carried; none where they carried none, since the bot account cannot read the channel.
+    title: marked.title === "" ? null : marked.title,
     modes: ["human-reader", "human-avatar"],
   };
 }
@@ -747,14 +748,13 @@ export const discordProvider: DiscordProvider = {
     const person = await archive.chats().personRoom(discordKey, chatId);
 
     if (person !== null) {
-      const parts = personPartsOf(channel);
-
       return {
         id: chatId,
         owns: true,
         identity: null,
         privateTo: person.senderId,
-        title: person.title === "" ? await roomTitle(parts?.channel ?? channel) : person.title,
+        // The title its lines carried; none where they carried none, since the bot account is not in it.
+        title: person.title === "" ? null : person.title,
         modes: ["human-reader", "human-avatar"],
       };
     }

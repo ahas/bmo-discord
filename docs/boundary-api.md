@@ -164,7 +164,7 @@ none of them holds the bot account alone; no person's account or token is part o
 | `BMO_DISCORD_NODE_URL` | service | the node service's base address, which every person call is run through |
 | `BMO_DISCORD_NODE_TOKEN_FILE` | service | the file this provider's caller token stands in, read again for every call on the node service |
 | `BMO_DISCORD_PEOPLE_SECRETS` | service | the folder the people's own secret space stands under: one person's sign-in (a login and password, or a token) is `users/<account>/discord-sign-in` within it |
-| `BMO_DISCORD_PERSON_DIR` | service | the folder the release's node programs stand in; its own `person/` beside `bin/` where unset |
+| `BMO_DISCORD_PERSON_DIR` | service | the folder the release's node programs stand in; its own `person/` beside `bin/` where unset, and a service whose running binary stands in no release's `bin/` refuses to start |
 
 The caller token and the three lines are readied by the deployment itself, which also declares the caller to the
 node service in its callers' folder with `personal_nodes` (`docs/people.md`, 「Standing up the road」). Until that
@@ -177,8 +177,8 @@ This provider's own:
 
 | Variable | Read by | Meaning |
 |---|---|---|
-| `BMO_DISCORD_PORT` | both | the loopback port the service listens on; 3230 where unset |
-| `BMO_DISCORD_GATEWAY_PORT` | both | the loopback port the gateway listens on; 3231 where unset |
+| `BMO_DISCORD_PORT` | both | the loopback port the service listens on; 3230 where unset, and a value that is no port number stops either process's start |
+| `BMO_DISCORD_GATEWAY_PORT` | both | the loopback port the gateway listens on; 3231 where unset, and a value that is no port number stops either process's start |
 | `BMO_DISCORD_ROUTE_TOKEN` | both | the bearer every route of the service and of the gateway takes; required |
 | `BMO_DISCORD_RECEIVER_URL` | service | the receiving side's base address; required |
 | `BMO_DISCORD_RECEIVER_TOKEN` | service | the token the receiving side's routes take; required |
@@ -208,7 +208,8 @@ address and bearer as `[settle]` in `policy/discord.toml` names them):
 - the account's Discord messenger account is set to read through a node, the account service picking the node,
   where the person has set none;
 - the token is written as the person's own sign-in, `discord-sign-in` in their own space, where they have set
-  none, and read back from `BMO_DISCORD_PEOPLE_SECRETS`;
+  none, and read back from `BMO_DISCORD_PEOPLE_SECRETS`, or where the env file names none from the folder the
+  `node-caller` step writes there, `secrets_folder` of `[node_caller]` in `policy/discord.toml` under the data root;
 - the DM channel is written down as the person's private room in the gateway's store (`gateway/src/settle.ts`),
   as the socket writes down any person's DM once it hears a line in it;
 - the keys come out of the env file, the file as it stood kept as `env/discord.env.before-settle`.

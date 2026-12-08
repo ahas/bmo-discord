@@ -48,6 +48,11 @@ pub async fn main_entry() {
 
   let folder = std::env::var(FOLDER_VARIABLE).unwrap_or_default();
   let answer = match std::env::var(CALL_VARIABLE) {
+    _ if folder.is_empty() => PersonAnswer::Failed {
+      reason: format!(
+        "{FOLDER_VARIABLE} names no account folder, and this program keeps nothing without one."
+      ),
+    },
     Ok(carried) => match PersonCall::decoded(&carried) {
       Ok(call) => run(&call, Path::new(&folder)).await,
       Err(why) => PersonAnswer::Failed { reason: why },
@@ -381,10 +386,9 @@ impl SignInCalls {
     }
 
     if status == 429 {
-      let seconds = retry_after(said);
-      let held_for = seconds.parse::<u64>().unwrap_or(60).max(1);
+      let held_for = retry_after(said).unwrap_or(POLICY.people.rate_limit_hold_seconds).max(1);
       return session.hold(
-        fill(&POLICY.people.rate_limited, &[("said", &message), ("seconds", &seconds)]),
+        fill(&POLICY.people.rate_limited, &[("said", &message), ("seconds", &held_for.to_string())]),
         Some(held_for),
       );
     }
@@ -703,7 +707,12 @@ impl Discord {
     match status.as_str() {
       // Discord asked for a wait, named in seconds, and the account's calls keep to their own pace besides it.
       "429" => PersonAnswer::Failed {
-        reason: fill(&POLICY.people.rate_limited, &[("said", message), ("seconds", &retry_after(said))]),
+        reason: match retry_after(said) {
+          Some(seconds) => {
+            fill(&POLICY.people.rate_limited, &[("said", message), ("seconds", &seconds.to_string())])
+          }
+          None => fill(&POLICY.people.rate_limited_unnamed, &[("said", message)]),
+        },
       },
       // A refused token of a kept session is signed in again once; any other is the person's own to settle.
       "401" | "403" => {
@@ -1001,15 +1010,11 @@ fn name_of(person: &Value) -> String {
     .to_owned()
 }
 
-/// The seconds Discord asked for before a call is made again.
-fn retry_after(said: &Value) -> String {
-  said.get("retry_after").and_then(Value::as_f64).map_or_else(
-    || {
-      said
-        .get("retry_after")
-        .and_then(Value::as_i64)
-        .map_or_else(|| "a little".to_owned(), |seconds| seconds.to_string())
-    },
-    |seconds| seconds.ceil().to_string(),
-  )
+/// The seconds Discord asked for before a call is made again, rounded up; none where its answer names none.
+fn retry_after(said: &Value) -> Option<u64> {
+  let named = said.get("retry_after")?;
+
+  named
+    .as_u64()
+    .or_else(|| named.as_f64().filter(|seconds| *seconds >= 0.0).map(|seconds| seconds.ceil() as u64))
 }

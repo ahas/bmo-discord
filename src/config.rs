@@ -21,9 +21,10 @@ fn given(name: &str) -> Option<String> {
   }
 }
 
-/// A loopback port a variable names, or the one the provider uses where it names none or an unusable one.
-fn port(name: &str, otherwise: u16) -> u16 {
-  given(name).map_or(otherwise, |value| value.parse().unwrap_or(otherwise))
+/// A loopback port a variable names, or the one the provider uses where it names none; a value that is no port
+/// number is refused, naming the variable.
+fn port(name: &str, unset: u16) -> Result<u16, String> {
+  given(name).map_or(Ok(unset), |value| value.parse().map_err(|_| format!("{name} must be a port number")))
 }
 
 /// The language pack a language tag names, matched by its language (`ja-JP` is `ja`, any Chinese tag is
@@ -57,7 +58,7 @@ pub struct People {
   /// The secret space's folder; a person's sign-in stands under its `users/<account>/`.
   pub secrets: PathBuf,
   /// The folder the node programs stand in; the release's own `person/` where it is named by no setting.
-  pub program_dir: Option<PathBuf>,
+  pub program_dir: PathBuf,
   /// The REST address every person call goes to.
   pub api: String,
   /// The socket address a person's account is read on.
@@ -68,31 +69,43 @@ pub struct People {
 
 impl People {
   /// The road's settings as the environment gives them: none where the node service, its caller token or the
-  /// secret space is missing, which is a deployment with no person road.
-  pub fn from_environment() -> Option<Self> {
-    Some(Self {
-      node_url: given("BMO_DISCORD_NODE_URL")?,
-      node_token_file: PathBuf::from(given("BMO_DISCORD_NODE_TOKEN_FILE")?),
-      secrets: PathBuf::from(given("BMO_DISCORD_PEOPLE_SECRETS")?),
-      program_dir: given("BMO_DISCORD_PERSON_DIR").map(PathBuf::from),
+  /// secret space is missing, which is a deployment with no person road. A road whose program folder cannot be
+  /// found is refused, saying so.
+  pub fn from_environment() -> Result<Option<Self>, String> {
+    let (Some(node_url), Some(node_token_file), Some(secrets)) = (
+      given("BMO_DISCORD_NODE_URL"),
+      given("BMO_DISCORD_NODE_TOKEN_FILE"),
+      given("BMO_DISCORD_PEOPLE_SECRETS"),
+    ) else {
+      return Ok(None);
+    };
+
+    Ok(Some(Self {
+      node_url,
+      node_token_file: PathBuf::from(node_token_file),
+      secrets: PathBuf::from(secrets),
+      program_dir: given("BMO_DISCORD_PERSON_DIR")
+        .map_or_else(release_programs, |dir| Ok(PathBuf::from(dir)))?,
       api: given("BMO_DISCORD_API_URL").unwrap_or_else(|| POLICY.people.api_url.clone()),
       socket: given("BMO_DISCORD_PERSON_SOCKET_URL").unwrap_or_else(|| POLICY.people.socket_url.clone()),
       client: given("BMO_DISCORD_CLIENT_NAME").unwrap_or_else(|| POLICY.people.client.clone()),
-    })
+    }))
   }
+}
 
-  /// The folder the node programs stand in: the one configured, else the release's `person/`, beside the `bin/`
-  /// the running binary stands in.
-  pub fn programs(&self) -> PathBuf {
-    self.program_dir.clone().unwrap_or_else(|| {
-      std::env::current_exe()
-        .ok()
-        .and_then(|binary| {
-          binary.parent().and_then(|bin| bin.parent()).map(|release| release.join("person"))
-        })
-        .unwrap_or_else(|| PathBuf::from("person"))
+/// The release's own `person/`, beside the `bin/` the running binary stands in.
+fn release_programs() -> Result<PathBuf, String> {
+  let binary = std::env::current_exe().map_err(|why| {
+    format!("BMO_DISCORD_PERSON_DIR is not set and the running binary cannot be found to find the release's person/: {why}")
+  })?;
+
+  binary
+    .parent()
+    .and_then(|bin| bin.parent())
+    .map(|release| release.join("person"))
+    .ok_or_else(|| {
+      format!("BMO_DISCORD_PERSON_DIR is not set and {} stands in no release's bin/", binary.display())
     })
-  }
 }
 
 /// What the service stands on.
@@ -114,27 +127,38 @@ pub struct Config {
 }
 
 impl Config {
-  /// The whole configuration as the environment gives it.
-  pub fn from_environment() -> Self {
-    Self {
-      bot_token: given("BMO_DISCORD_TOKEN").is_some(),
-      people: People::from_environment(),
-      port: port("BMO_DISCORD_PORT", SERVICE_PORT),
-      gateway_port: port("BMO_DISCORD_GATEWAY_PORT", GATEWAY_PORT),
-      route_token: given("BMO_DISCORD_ROUTE_TOKEN").unwrap_or_default(),
-      receiver_url: given("BMO_DISCORD_RECEIVER_URL").unwrap_or_default(),
-      receiver_token: given("BMO_DISCORD_RECEIVER_TOKEN").unwrap_or_default(),
+  /// The whole configuration as the environment gives it, or every fault in it: a required value it does not
+  /// give and a value it gives that cannot be used, each naming its variable.
+  pub fn from_environment() -> Result<Self, Vec<String>> {
+    let mut faults = Vec::new();
+    let mut required = |name: &str| {
+      let value = given(name);
+
+      if value.is_none() {
+        faults.push(format!("{name} is not set"));
+      }
+
+      value.unwrap_or_default()
+    };
+    let route_token = required("BMO_DISCORD_ROUTE_TOKEN");
+    let receiver_url = required("BMO_DISCORD_RECEIVER_URL");
+    let receiver_token = required("BMO_DISCORD_RECEIVER_TOKEN");
+    let ports = (port("BMO_DISCORD_PORT", SERVICE_PORT), port("BMO_DISCORD_GATEWAY_PORT", GATEWAY_PORT));
+
+    match (ports, People::from_environment()) {
+      ((Ok(port), Ok(gateway_port)), Ok(people)) if faults.is_empty() => Ok(Self {
+        bot_token: given("BMO_DISCORD_TOKEN").is_some(),
+        people,
+        port,
+        gateway_port,
+        route_token,
+        receiver_url,
+        receiver_token,
+      }),
+      ((port, gateway_port), people) => {
+        faults.extend([port.err(), gateway_port.err(), people.err()].into_iter().flatten());
+        Err(faults)
+      }
     }
-  }
-
-  /// The required values the environment does not give, each named by its variable.
-  pub fn missing(&self) -> Vec<&'static str> {
-    let required = [
-      ("BMO_DISCORD_ROUTE_TOKEN", !self.route_token.is_empty()),
-      ("BMO_DISCORD_RECEIVER_URL", !self.receiver_url.is_empty()),
-      ("BMO_DISCORD_RECEIVER_TOKEN", !self.receiver_token.is_empty()),
-    ];
-
-    required.into_iter().filter(|(_, given)| !given).map(|(name, _)| name).collect()
   }
 }

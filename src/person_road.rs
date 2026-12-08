@@ -330,7 +330,7 @@ impl PersonRoad {
     Self::new(
       Arc::new(NodeService::new(&people.node_url, &people.node_token_file)),
       people.secrets.clone(),
-      people.programs(),
+      people.program_dir.clone(),
       people.api.clone(),
       people.client.clone(),
     )

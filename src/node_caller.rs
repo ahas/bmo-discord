@@ -26,11 +26,15 @@ struct NodeListen {
   listen: String,
 }
 
-/// The data root as a setting writes it, `~/` standing for the home.
-pub fn data_root(given: &str) -> PathBuf {
+/// The data root as a setting writes it, `~/` standing for the home; refused where it starts with `~/` and no
+/// home is set.
+pub fn data_root(given: &str) -> Result<PathBuf, String> {
   match given.strip_prefix("~/") {
-    Some(rest) => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(rest),
-    None => PathBuf::from(given),
+    Some(rest) => std::env::var_os("HOME")
+      .filter(|home| !home.is_empty())
+      .map(|home| PathBuf::from(home).join(rest))
+      .ok_or_else(|| format!("{given} starts with ~/ and HOME is not set")),
+    None => Ok(PathBuf::from(given)),
   }
 }
 
@@ -65,10 +69,17 @@ pub fn ready(root: &Path) -> Result<Readied, String> {
   let env_file = root.join(&policy.env_file);
   let mut lines = vec![
     ("BMO_DISCORD_NODE_TOKEN_FILE", Some(token_file.display().to_string())),
-    ("BMO_DISCORD_PEOPLE_SECRETS", Some(root.join("env").display().to_string())),
+    (
+      "BMO_DISCORD_PEOPLE_SECRETS",
+      Some(root.join(&policy.secrets_folder).display().to_string()),
+    ),
     ("BMO_DISCORD_NODE_URL", node_url(&root.join(&policy.node_config))),
   ];
-  let text = std::fs::read_to_string(&env_file).unwrap_or_default();
+  let text = match std::fs::read_to_string(&env_file) {
+    Ok(text) => text,
+    Err(why) if why.kind() == std::io::ErrorKind::NotFound => String::new(),
+    Err(why) => return Err(format!("the env file {} could not be read: {why}", env_file.display())),
+  };
   let held: Vec<String> = env_file_values(&text).into_iter().map(|(key, _)| key).collect();
   let mut added = String::new();
 

@@ -335,7 +335,12 @@ impl Resident {
 
           match said.get("op").and_then(Value::as_u64) {
             Some(HELLO) => {
-              let every = said.pointer("/d/heartbeat_interval").and_then(Value::as_u64).unwrap_or(41_250);
+              // A hello that names no beat leaves nothing to keep the socket alive by: it is left and opened again.
+              let Some(every) = said.pointer("/d/heartbeat_interval").and_then(Value::as_u64) else {
+                self.state.reason = Some("Discord's hello named no heartbeat interval".to_owned());
+                let _ = sink.close().await;
+                return Leave::Again(Duration::ZERO);
+              };
               let every = Duration::from_millis(every.max(1_000));
               heartbeat = Some(tokio::time::interval_at(tokio::time::Instant::now() + every, every));
               let identify = json!({
