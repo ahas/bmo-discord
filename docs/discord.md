@@ -121,6 +121,8 @@ stand on it (`docs/api.md`, 「Health」).
 - **What the provider has heard in a room is written down per room.** The voice of the socket that heard the
   room last is written over whatever stood. A voice the store holds that is not `bot-account`, such as
   `own-account`, counts as none, and the room is answered by the bot account.
+- **A line the bot account's socket hears** that no person's account sent is handed over in the voice of the
+  account that heard it.
 - **A send speaks with the voice it names**, or with the voice the room is answered by. `human-reader` and
   `human-avatar` go through the messenger account the send names, on that person's node (「A person's voices」);
   the gateway's own send route speaks as the bot account alone and refuses any other voice. `own-account` is

@@ -166,6 +166,13 @@ none of them holds the bot account alone; no person's account or token is part o
 | `BMO_DISCORD_PEOPLE_SECRETS` | service | the folder the people's own secret space stands under: one person's sign-in (a login and password, or a token) is `users/<account>/discord-sign-in` within it |
 | `BMO_DISCORD_PERSON_DIR` | service | the folder the release's node programs stand in; its own `person/` beside `bin/` where unset, and a service whose running binary stands in no release's `bin/` refuses to start |
 
+The person program, which the service starts on a person's node for each call, reads two variables the service sets for the run:
+
+| Variable | Read by | Meaning |
+|---|---|---|
+| `BMO_DISCORD_PERSON_CALL` | person program | the call the run is handed; a run with none is refused, answering that it names no call |
+| `BMO_DISCORD_PERSON_FOLDER` | person program | the account's own folder on the node, where the run's answer and the account's files stand; a run with it unset or empty is refused, answering that it names no account folder |
+
 The caller token and the three lines are readied by the deployment itself, which also declares the caller to the
 node service in its callers' folder with `personal_nodes` (`docs/people.md`, 「Standing up the road」). Until that
 stands the provider attaches no person's account, and a call carrying one is refused before anything is asked.

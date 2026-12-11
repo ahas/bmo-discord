@@ -405,6 +405,36 @@ test("a line read through a person's own account is handed over naming the accou
   expect(handed.map((one) => one.text)).toEqual(["hello from a friend", "typed by hand"]);
 });
 
+test("a one-to-one line with no party but the account is dropped with its channel named, never titled by a stand-in", async () => {
+  const account = 42;
+  const channel = "611";
+  const service = new Service(`http://127.0.0.1:${discord.port}`, routeToken);
+  const line = {
+    name: "0005-7401.json",
+    kind: "created" as const,
+    message: { id: "7401", channel_id: channel, content: "alone", timestamp: "2026-01-02T03:04:05.000Z", author: { id: personAccount, global_name: "Me" } },
+    account: personAccount,
+    recipients: [{ id: personAccount, global_name: "Me" }],
+    title: null,
+  };
+  const logged: string[] = [];
+  const error = console.error;
+  handed.length = 0;
+  console.error = (...what: unknown[]) => {
+    logged.push(what.join(" "));
+  };
+
+  try {
+    expect(await discordProvider.personHeard({ account, line }, service)).toEqual({ handed: false });
+  } finally {
+    console.error = error;
+  }
+
+  expect(handed).toEqual([]);
+  expect(logged).toHaveLength(1);
+  expect(logged[0]).toContain(`channel ${channel}`);
+});
+
 test("a guild channel's line read through a person's account is handed over where the bot does not read the channel", async () => {
   const account = 42;
   // A channel the stand-in Discord does not show the bot account.

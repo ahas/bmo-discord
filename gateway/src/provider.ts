@@ -891,7 +891,14 @@ export const discordProvider: DiscordProvider = {
     // A group conversation's line carries its title and is private to nobody; a one-to-one's is private to the
     // other party and titled by their name.
     const spoken = String(request.account);
-    const other = line.recipients.find((user) => typeof user.id === "string" && user.id !== line.account) ?? line.recipients[0];
+    const other = line.recipients.find((user) => typeof user.id === "string" && user.id !== line.account);
+
+    if (line.title === null && other === undefined) {
+      console.error(`discord: dropped a line in channel ${message.channelId}: a one-to-one with no party but the account`);
+
+      return { handed: false };
+    }
+
     const otherId = line.title === null && typeof other?.id === "string" ? other.id : null;
     const title = line.title ?? userName(other);
     const privateTo = otherId === null ? null : await archive.providerNumbers().providerSenderId(discordKey, otherId);

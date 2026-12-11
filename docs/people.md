@@ -174,6 +174,8 @@ flowchart LR
   `human-avatar` alone: the bot account is not in the channel, so it neither reads it nor speaks in it, and a
   send into it that carries no messenger account, or another account's, is refused `platform` with the policy's
   `person_room`. The gateway refuses its own send route for such a room the same way, whoever the voice.
+- **A one-to-one written down again keeps what stands:** an empty title leaves the title it has, and a person
+  with no number leaves the number it is private to.
 - **A contact's room** is the person's one-to-one with that person where the store has numbered one for that
   account, else null.
 
@@ -222,10 +224,13 @@ flowchart LR
   state. A socket Discord closes for authentication drops the session, so the next pump
   signs in again.
 - **Each line goes through the gateway:** `POST /person-heard` numbers the room, numbers the writer and the
-  message, and hands the line over in `human-reader` naming the account (`?accountId=` on the hand-over, which
-  the service passes to the receiving side). A one-to-one's room is numbered under `person:<account>:<channel>`,
-  private to the other party and titled by their name; a group conversation's under the same, private to
-  nobody and titled by its name or its people's. A guild channel's room is the channel's own, numbered
+  message, and hands the line over in `human-reader`, or in the voice the store holds the road sent it in, naming
+  the account (`?accountId=` on the hand-over, which the service passes to the receiving side). A one-to-one's
+  room is numbered under `person:<account>:<channel>`, private to the other party and titled by their global
+  name, else their username; a one-to-one with no party but the account is dropped, its channel named in the
+  gateway's log. A group conversation's is numbered under the same, private to nobody and titled by its name;
+  where Discord gives it none, the resident titles it by its people's global names, else usernames, joined by
+  commas. A guild channel's room is the channel's own, numbered
   under its bare id as the bot's socket numbers it, titled by the channel's name, with the account's number as
   its identity. A room whose lines carried no title answers none; the bot account is not asked for it. A guild channel the bot account reads itself (it is in the channel's guild as its own socket
   last said, and Discord shows it the channel, asked once every ten minutes; a guild the socket says it is not
