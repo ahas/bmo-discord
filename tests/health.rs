@@ -43,6 +43,7 @@ fn text_send() -> ChatSendRequest {
       text: "hello".to_owned(),
       silent: false,
       fold: false,
+      mentions: Vec::new(),
     },
   )
 }

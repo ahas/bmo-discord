@@ -216,10 +216,16 @@ impl DiscordProvider {
     let send = request.send;
     let caption = |words: Option<String>| words.map(|words| self.dialect.convert(&words).markup);
     let send = match send {
-      ChatSend::Text { text, silent, fold } => ChatSend::Text {
+      ChatSend::Text {
+        text,
+        silent,
+        fold,
+        mentions,
+      } => ChatSend::Text {
         text: self.dialect.outgoing(&text, fold),
         silent,
         fold,
+        mentions,
       },
       ChatSend::Photo {
         image_url,

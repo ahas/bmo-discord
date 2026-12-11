@@ -330,6 +330,7 @@ fn spoken(words: &str) -> ChatSendRequest {
       text: words.to_owned(),
       silent: false,
       fold: false,
+      mentions: Vec::new(),
     },
   );
   request.mode = Some(ChatVoice::HumanReader);
