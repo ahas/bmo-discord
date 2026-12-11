@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
+use crate::account::{CALLER_KEY, identity_key};
 use crate::env_file::{env_file_value, env_file_values};
 use crate::policy::POLICY;
 use crate::private_file::write_whole;
@@ -43,11 +44,13 @@ const CHANNEL_KEY: &str = "BMO_DISCORD_OWNER_CHANNEL";
 const SECRETS_KEY: &str = "BMO_DISCORD_PEOPLE_SECRETS";
 const DATA_KEY: &str = "BMO_DISCORD_DATA";
 
-/// The account service a person's account is moved through: its address and its bearer.
+/// The account service a person's account is moved through: its address, its bearer and the key this unit calls
+/// under, named in `Caller-Key` on every call.
 #[derive(Debug, Clone)]
 pub struct AccountService {
   pub address: String,
   pub token: String,
+  pub key: String,
 }
 
 /// What became of the person's account the env file held.
@@ -106,7 +109,13 @@ pub fn account_service(root: &Path) -> Result<AccountService, String> {
     .trim()
     .to_owned();
 
-  Ok(AccountService { address, token })
+  let key = identity_key(&root.join(&policy.identity_file))?;
+
+  Ok(AccountService {
+    address,
+    token,
+    key,
+  })
 }
 
 /// Settles the env file under the data root. `service` is asked for only where the file holds a token to move.
@@ -205,6 +214,7 @@ async fn set_messenger(
   let answer = client
     .put(format!("{route}/{}", crate::provider::KEY))
     .bearer_auth(&service.token)
+    .header(CALLER_KEY, &service.key)
     .header("Owner-Key", account.to_string())
     .json(&json!({ "mode": "node" }))
     .send()
@@ -233,6 +243,7 @@ async fn discord_node(
   let answer = client
     .get(route)
     .bearer_auth(&service.token)
+    .header(CALLER_KEY, &service.key)
     .header("Owner-Key", account.to_string())
     .send()
     .await
@@ -277,6 +288,7 @@ async fn set_sign_in(
     ))
     .query(&[("own", "true")])
     .bearer_auth(&service.token)
+    .header(CALLER_KEY, &service.key)
     .header("Owner-Key", account.to_string())
     .json(&json!({
       "value": format!("{}={token}\n", POLICY.people.token_field),

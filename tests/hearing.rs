@@ -85,7 +85,7 @@ async fn hearing(typing: bool, presence: bool) -> u16 {
 /// The service's routes on a loopback port, telling `receiver`, and a call of one of them as the gateway
 /// makes it, answered with its status.
 async fn post(receiver: Arc<Receiver>, route: &str, body: Value) -> u16 {
-  let routes = service(Arc::new(provider(true, 9)), receiver, ROUTE_TOKEN);
+  let routes = service(Arc::new(provider(true, 9)), receiver, ROUTE_TOKEN, None);
   let port = gateway(routes).await;
 
   reqwest::Client::new()

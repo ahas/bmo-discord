@@ -113,6 +113,7 @@ pub fn provider_over(bot_token: bool, port: u16, people: Option<People>) -> Disc
     route_token: ROUTE_TOKEN.to_owned(),
     receiver_url: "http://127.0.0.1:3200".to_owned(),
     receiver_token: "example-receiver-token".to_owned(),
+    account: None,
   };
 
   DiscordProvider::new(config, Gateway::new(port, ROUTE_TOKEN))

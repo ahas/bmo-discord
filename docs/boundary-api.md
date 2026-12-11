@@ -37,8 +37,8 @@ number that call needs and makes none of those calls itself.
 ### The chat protocol's provider routes
 
 Every provider route of bmo-chat's `docs/protocol.md`, served by bmo-chat's provider server exactly as the
-protocol and its `docs/openapi/provider.json` state them, under `BMO_DISCORD_ROUTE_TOKEN`. This repository
-adds no public route beside them.
+protocol and its `docs/openapi/provider.json` state them, under `BMO_DISCORD_ROUTE_TOKEN` or the key of a unit
+the account service admits (「Callers」). This repository adds no public route beside them.
 
 ### This repository's own routes
 
@@ -66,7 +66,8 @@ over its own login alone, answers with its own refusal and the call fails with i
 ## Calls made on the receiving side
 
 Every hand-over goes through bmo-chat's receiver link to `BMO_DISCORD_RECEIVER_URL`, with
-`BMO_DISCORD_RECEIVER_TOKEN`, as the protocol states it:
+`BMO_DISCORD_RECEIVER_TOKEN`, or with this unit's own key where an account service is named (「Callers」), as the
+protocol states it:
 
 | Route | What is handed over |
 |---|---|
@@ -189,6 +190,9 @@ This provider's own:
 | `BMO_DISCORD_ROUTE_TOKEN` | both | the bearer every route of the service and of the gateway takes; required |
 | `BMO_DISCORD_RECEIVER_URL` | service | the receiving side's base address; required |
 | `BMO_DISCORD_RECEIVER_TOKEN` | service | the token the receiving side's routes take; required |
+| `BMO_DISCORD_ACCOUNT_URL` | service | the account service's base address; none means no account service (「Callers」) |
+| `BMO_DISCORD_ACCOUNT_TOKEN_FILE` | service | the file holding the account service's bearer; required with the address |
+| `BMO_DISCORD_IDENTITY_FILE` | service | the file holding this unit's own key; required with the address |
 | `BMO_DISCORD_LANGUAGE` | both | the language the provider's words are drawn in, as a language tag: `ko`, `en`, `ja` or `zh-CN`, matched by its language (`docs/discord.md`, 「Language」); `ko` where unset |
 | `BMO_DISCORD_DATA` | gateway | the provider's own data folder, inside no checkout; it holds the number store and the avatar's learnt marks, `avatar-prefixes.txt`. Required |
 | `BMO_DISCORD_SENDER_NAME` | gateway | the name the agent's own words are handed over under |
@@ -204,12 +208,31 @@ bearer into every declared file holding the old one, this provider's env file an
 them, and restarts the units reading it, and
 `bmo install --rotate discord.node-caller` (`docs/people.md`, 「Standing up the road」).
 
+## Callers
+
+The unit's own design is written as relations in `relations.toml` at the root, built into the binary: the receiver
+holds `editor` on the one object `discord/chat:provider`, which every provider route is, and `act_for` on
+`discord/user:*`; the file also lists, as `# no relation:` comments, the accesses that are between no two units. Where
+`BMO_DISCORD_ACCOUNT_URL` names an account service:
+
+- the key under `BMO_DISCORD_IDENTITY_FILE` (`env/identity/discord.token`, made by the `identity` deploy step) is the
+  unit's own, and the service declares the relations to the account service under it at its start, asking again every
+  five seconds while the service does not answer, saying a refusal once, never holding up the start;
+- a provider route taking a bearer that is not the route token asks the account service whether the unit the key belongs
+  to holds `viewer` (a read) or `editor` (any other call) on the object, for the person `Acting-Account` names where it
+  names one, and answers 403 where it does not, where the key is unknown or where the account service does not answer;
+- the receiver is called with the key as its bearer.
+
+The seam's routes between the service and the gateway are one unit's two processes and take the route token alone.
+Where no account service is named, the provider answers the route token alone and declares nothing. The `node-caller`
+step writes the three account lines into the env file where they are missing, from the account service's own env file.
+
 ## Settings from an earlier release
 
 An earlier release held one person's own Discord account on the service's machine, under `BMO_DISCORD_OWNER_ID`,
 `_CHANNEL`, `_ACCOUNT`, `_TOKEN` and `_PACE_MS`. This release reads none of them, and every person's account is the
 messenger account they set, on their own node. Before a release goes live, the deployment's `settle-settings`
-step moves what those keys held to where any person's stands, through the account service's own routes (its
+step moves what those keys held to where any person's stands, through the account service's own routes, under the unit's key (its
 address and bearer as `[settle]` in `policy/discord.toml` names them):
 
 - the account's Discord messenger account is set to read through a node, the account service picking the node,

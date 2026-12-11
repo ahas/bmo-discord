@@ -1,0 +1,34 @@
+# The relations this unit's own design needs, declared to the account service when the service starts
+# (docs/boundary-api.md, 「Callers」). Every object stands in the `discord/` namespace.
+#
+# The provider's routes are one object, `discord/chat:provider`: a read (GET) asks `viewer` on it, every other
+# call `editor`, which also views.
+
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "discord/chat:provider"
+why = "The receiver calls every provider route: sends in the bot account's voice or a person's, rooms, members, files and the health read."
+
+[[relation]]
+subject = "service:receiver"
+relation = "act_for"
+object = "discord/user:*"
+why = "A provider call may name the person it acts for in Acting-Account, which is then held to what that person may do here."
+
+# no relation: a send in a room with no messenger account goes out as the bot account; that is the receiver's
+#   editor right on discord/chat:provider above, and which voice a room uses is the receiver's decision.
+# no relation: the service and its gateway are two processes of this one unit on the loopback, sharing the route
+#   token (BMO_DISCORD_ROUTE_TOKEN) for the seam's routes and the hand-overs; there is no second principal.
+# no relation: the gateway's socket and REST calls to Discord, and the events it reads from Discord, are with an
+#   external service under the application's own bot token; an event is Discord's, checked by its session.
+# no relation: a person's own Discord account is reached through that person's messenger account and sign-in on
+#   their node; which accounts the receiver lists and which room an account stands in are decided above the provider.
+# no relation: the right of service:discord to run calls and move files on a person's node is declared by the
+#   node service in its own namespace; this unit presents its caller token from env/node-callers/discord.toml.
+# no relation: the settle-settings step acts for one account on the account service through Owner-Key; the right
+#   of service:discord to act for a person is declared by the account service in its own namespace.
+# no relation: `bmo-discord health` and the install's verification read /health on the loopback under the route
+#   token, as the operator of this machine.
+# no relation: the files and pictures a person's account sends are fetched by address from the internet, an
+#   external service; no BMO principal is behind them.

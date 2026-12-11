@@ -75,6 +75,23 @@ pub fn ready(root: &Path) -> Result<Readied, String> {
     ),
     ("BMO_DISCORD_NODE_URL", node_url(&root.join(&policy.node_config))),
   ];
+  // The account service the unit is asked of and declares its relations to, named only where its address is
+  // known; a deployment that names none runs with no account service.
+  let account = account_address(root);
+
+  lines.extend([
+    ("BMO_DISCORD_ACCOUNT_URL", account.clone()),
+    (
+      "BMO_DISCORD_ACCOUNT_TOKEN_FILE",
+      account
+        .as_ref()
+        .map(|_| root.join(&POLICY.settle.account_token_file).display().to_string()),
+    ),
+    (
+      "BMO_DISCORD_IDENTITY_FILE",
+      account.as_ref().map(|_| root.join(&POLICY.settle.identity_file).display().to_string()),
+    ),
+  ]);
   let text = match std::fs::read_to_string(&env_file) {
     Ok(text) => text,
     Err(why) if why.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -93,9 +110,7 @@ pub fn ready(root: &Path) -> Result<Readied, String> {
         added.push_str(&format!("{key}={value}\n"));
         readied.said.push(format!("{key} is added to {}", env_file.display()));
       }
-      None => readied
-        .said
-        .push(format!("{key} is left unset: the node service's configuration does not read")),
+      None => readied.said.push(format!("{key} is left unset: what it is read from does not read")),
     }
   }
 
@@ -113,6 +128,13 @@ pub fn ready(root: &Path) -> Result<Readied, String> {
   }
 
   Ok(readied)
+}
+
+/// The account service's address as its own env file under the data root gives it.
+fn account_address(root: &Path) -> Option<String> {
+  let text = std::fs::read_to_string(root.join(&POLICY.settle.account_env)).ok()?;
+
+  crate::env_file::env_file_value(&text, &POLICY.settle.account_address_key)
 }
 
 /// The node service's address on this machine, read off its configuration's `listen`, an unspecified host as the

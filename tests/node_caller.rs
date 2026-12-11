@@ -102,3 +102,33 @@ fn a_caller_token_made_before_the_prefix_is_kept() {
       .any(|line| line.starts_with("the caller token") && line.ends_with("stands"))
   );
 }
+
+#[test]
+fn the_account_service_lines_are_written_only_where_its_address_is_known() {
+  let dir = Root::new("account");
+  let root = dir.0.as_path();
+
+  ready(root).unwrap();
+  let without = std::fs::read_to_string(root.join("env/discord.env")).unwrap();
+
+  assert_eq!(env_file_value(&without, "BMO_DISCORD_ACCOUNT_URL"), None);
+  assert_eq!(env_file_value(&without, "BMO_DISCORD_IDENTITY_FILE"), None);
+
+  std::fs::remove_file(root.join("env/discord.env")).unwrap();
+  std::fs::write(root.join("env/web.env"), "WEB_ADDRESS=http://127.0.0.1:4300\n").unwrap();
+  ready(root).unwrap();
+  let with = std::fs::read_to_string(root.join("env/discord.env")).unwrap();
+
+  assert_eq!(
+    env_file_value(&with, "BMO_DISCORD_ACCOUNT_URL").as_deref(),
+    Some("http://127.0.0.1:4300")
+  );
+  assert_eq!(
+    env_file_value(&with, "BMO_DISCORD_ACCOUNT_TOKEN_FILE"),
+    Some(root.join("env/web.token").display().to_string())
+  );
+  assert_eq!(
+    env_file_value(&with, "BMO_DISCORD_IDENTITY_FILE"),
+    Some(root.join("env/identity/discord.token").display().to_string())
+  );
+}

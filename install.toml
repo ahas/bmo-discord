@@ -62,6 +62,9 @@ BMO_DISCORD_CLIENT_NAME={{value.agent.label}}
 BMO_DISCORD_NODE_URL=http://127.0.0.1:{{port.node.server}}
 BMO_DISCORD_NODE_TOKEN_FILE={{data_root}}/env/discord-node.token
 BMO_DISCORD_PEOPLE_SECRETS={{data_root}}/env
+BMO_DISCORD_ACCOUNT_URL=http://127.0.0.1:{{port.web.server}}
+BMO_DISCORD_ACCOUNT_TOKEN_FILE={{data_root}}/env/web.token
+BMO_DISCORD_IDENTITY_FILE={{data_root}}/env/identity/discord.token
 '''
 
 # The receiver's road to this provider: one entry of its configuration's `[roads]` table, which stands last in

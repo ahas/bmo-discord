@@ -8,11 +8,15 @@ use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
 
-use bmo_chat::{ChatHealth, ChatProvider, ChatReceiver, ChatReceiverLink};
+use bmo_chat::{Callers, ChatHealth, ChatProvider, ChatReceiver, ChatReceiverLink};
+use bmo_discord::account::{Account, ProviderCallers, RELATIONS, identity_key, read_designed};
 use bmo_discord::config::Config;
 use bmo_discord::provider::DiscordProvider;
 use bmo_discord::routes::service;
 use bmo_discord::seam::Gateway;
+
+/// How long the declaration waits before asking an account service that did not answer again.
+const DECLARE_PAUSE: std::time::Duration = std::time::Duration::from_secs(5);
 
 #[derive(Parser)]
 #[command(
@@ -80,10 +84,21 @@ async fn serve() -> Result<(), String> {
     "the configuration is incomplete".to_owned()
   })?;
 
+  // Where an account service is named, this unit calls under its own key: the receiver is called with it, the
+  // units that call the provider are asked of the account service, and the unit's relations are declared to it.
+  let account = match &config.account {
+    Some(settings) => {
+      let key = identity_key(&settings.identity_file)?;
+
+      Some((Arc::new(Account::from_settings(settings, key.clone())?), key))
+    }
+    None => None,
+  };
+  let receiver_bearer = account.as_ref().map_or(config.receiver_token.as_str(), |(_, key)| key.as_str());
   let gateway = Gateway::new(config.gateway_port, config.route_token.as_str());
   let port = config.port;
   let token = config.route_token.clone();
-  let link = ChatReceiverLink::new(config.receiver_url.as_str(), config.receiver_token.as_str())
+  let link = ChatReceiverLink::new(config.receiver_url.as_str(), receiver_bearer)
     .with_road(bmo_app_transport::apply);
   let provider = Arc::new(DiscordProvider::new(config, gateway));
   // The link reads the provider's declaration at each typing mark and presence change, and drops one whose
@@ -99,7 +114,16 @@ async fn serve() -> Result<(), String> {
   let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
     .await
     .map_err(|why| why.to_string())?;
-  let app = service(provider.clone(), receiver, &token);
+  let callers = account.as_ref().map(|(account, _)| {
+    let callers: Arc<dyn Callers> = Arc::new(ProviderCallers::new(account.clone()));
+
+    callers
+  });
+  let app = service(provider.clone(), receiver, &token, callers);
+
+  if let Some((account, _)) = account {
+    tokio::spawn(declare_relations(account));
+  }
 
   println!("discord: serving on 127.0.0.1:{port}");
 
@@ -112,6 +136,20 @@ async fn serve() -> Result<(), String> {
   provider.stop().await;
 
   served
+}
+
+/// The unit's relations declared to the account service, asked again every few seconds while it does not answer;
+/// a refusal, which asking again does not change, is said once and ends the task. Nothing waits on it.
+async fn declare_relations(account: Arc<Account>) {
+  let relations = match read_designed(RELATIONS) {
+    Ok(relations) => relations,
+    Err(why) => return eprintln!("discord: {why}"),
+  };
+
+  match account.declare_when_answered(&relations, DECLARE_PAUSE).await {
+    Ok(()) => println!("discord: the relations are declared to the account service"),
+    Err(why) => eprintln!("discord: the relations are not declared: {why}"),
+  }
 }
 
 /// The served service asked whether it is ready, for a deployment to wait on.

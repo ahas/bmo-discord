@@ -53,6 +53,13 @@ units = ["deploy/*.service"]
 # Answers 0 once the service's own /health says ready, in the environment the release links.
 health = "set -a; . ~/.local/share/bmo-discord/deploy/discord.env; ~/.local/share/bmo-discord/deploy/bin/bmo-discord health"
 
+# The key this unit calls the account service, the receiver and the units that ask who a caller is under, made in the
+# data root where it is missing (docs/boundary-api.md, 「Callers」).
+[[deploy.step]]
+id = "identity"
+phase = "before-flip"
+command = "bmo-testbed identity discord"
+
 # The settings an earlier release left, settled before the new release starts on them: the one person's account
 # an earlier release held on this machine under `BMO_DISCORD_OWNER_*` moved to where any person's stands, through
 # the account service's own routes, his DM channel written down as his private room, and the keys taken out, the

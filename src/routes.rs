@@ -14,8 +14,8 @@ use axum::http::header::AUTHORIZATION;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{post, put};
 use bmo_chat::{
-  ChatFailure, ChatProvider, ChatReceiver, ErrorCode, HandedMessage, LinkFailure, PresenceChange,
-  RoomQuery, TypingMark, WireError, provider_router,
+  Admission, Callers, ChatFailure, ChatProvider, ChatReceiver, ErrorCode, HandedMessage, LinkFailure,
+  PresenceChange, RoomQuery, TypingMark, WireError, provider_router,
 };
 use serde::de::DeserializeOwned;
 
@@ -27,9 +27,14 @@ struct Served {
   token: String,
 }
 
-/// Every route the service answers: the provider's, under the route token, and the gateway's routes under the
-/// same token.
-pub fn service(provider: Arc<dyn ChatProvider>, receiver: Arc<dyn ChatReceiver>, token: &str) -> Router {
+/// Every route the service answers: the provider's, under the route token or the key of a unit `callers` admits,
+/// and the gateway's routes under the route token alone, since the gateway is this unit's own process.
+pub fn service(
+  provider: Arc<dyn ChatProvider>,
+  receiver: Arc<dyn ChatReceiver>,
+  token: &str,
+  callers: Option<Arc<dyn Callers>>,
+) -> Router {
   let served = Arc::new(Served {
     receiver,
     token: token.to_owned(),
@@ -40,7 +45,12 @@ pub fn service(provider: Arc<dyn ChatProvider>, receiver: Arc<dyn ChatReceiver>,
     .route("/presence-changes", post(presence_changed))
     .with_state(served);
 
-  inbound.merge(provider_router(provider, token))
+  let admission = match callers {
+    Some(callers) => Admission::token(token).with_callers(callers),
+    None => Admission::token(token),
+  };
+
+  inbound.merge(provider_router(provider, admission))
 }
 
 /// The query of a hand-over: the person's account a line was read through, where it was read through one.

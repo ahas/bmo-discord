@@ -67,7 +67,8 @@ impl Accounts {
   fn note(&self, call: String, headers: &HeaderMap) {
     let key = headers.get("owner-key").and_then(|key| key.to_str().ok()).unwrap_or("none");
     let bearer = headers.get("authorization").and_then(|key| key.to_str().ok()).unwrap_or("none");
-    self.calls.lock().unwrap().push(format!("{call} as {key} with {bearer}"));
+    let caller = headers.get("caller-key").and_then(|key| key.to_str().ok()).unwrap_or("none");
+    self.calls.lock().unwrap().push(format!("{call} as {key} with {bearer} under {caller}"));
   }
 
   async fn serve(self: Arc<Self>) -> AccountService {
@@ -119,6 +120,7 @@ impl Accounts {
     AccountService {
       address: format!("http://127.0.0.1:{port}"),
       token: "example-web-token".to_owned(),
+      key: "example-discord-key".to_owned(),
     }
   }
 }
@@ -164,11 +166,13 @@ async fn the_account_room_and_keys_move_and_the_rest_of_the_file_stays() {
   assert_eq!(
     *held.calls.lock().unwrap(),
     [
-      format!("list as {ACCOUNT} with Bearer example-web-token"),
-      format!("set {{\"mode\":\"node\"}} as {ACCOUNT} with Bearer example-web-token"),
-      format!("list as {ACCOUNT} with Bearer example-web-token"),
+      format!("list as {ACCOUNT} with Bearer example-web-token under example-discord-key"),
       format!(
-        "secret discord-sign-in [(\"own\", \"true\")] replace=false as {ACCOUNT} with Bearer example-web-token"
+        "set {{\"mode\":\"node\"}} as {ACCOUNT} with Bearer example-web-token under example-discord-key"
+      ),
+      format!("list as {ACCOUNT} with Bearer example-web-token under example-discord-key"),
+      format!(
+        "secret discord-sign-in [(\"own\", \"true\")] replace=false as {ACCOUNT} with Bearer example-web-token under example-discord-key"
       ),
     ],
     "the node is the account service's own pick, and the sign-in goes to the person's own space"

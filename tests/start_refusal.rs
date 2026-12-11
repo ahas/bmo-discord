@@ -68,3 +68,29 @@ fn a_home_data_root_with_no_home_is_refused_by_both_steps() {
     );
   }
 }
+
+#[test]
+fn an_account_service_with_no_token_file_or_no_key_file_stops_the_start_naming_both() {
+  let output = serve(&[("BMO_DISCORD_ACCOUNT_URL", "http://127.0.0.1:1")]);
+  let said = said(&output);
+
+  assert!(!output.status.success());
+  assert!(said.contains("BMO_DISCORD_ACCOUNT_TOKEN_FILE is not set"), "{said}");
+  assert!(said.contains("BMO_DISCORD_IDENTITY_FILE is not set"), "{said}");
+}
+
+#[test]
+fn a_key_that_cannot_be_read_stops_the_start_instead_of_calling_the_receiver_on_the_old_token() {
+  let output = serve(&[
+    ("BMO_DISCORD_ACCOUNT_URL", "http://127.0.0.1:1"),
+    ("BMO_DISCORD_ACCOUNT_TOKEN_FILE", "/nonexistent/web.token"),
+    ("BMO_DISCORD_IDENTITY_FILE", "/nonexistent/discord.token"),
+  ]);
+
+  assert!(!output.status.success());
+  assert!(
+    said(&output).contains("the key /nonexistent/discord.token is not read"),
+    "{}",
+    said(&output)
+  );
+}

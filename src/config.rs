@@ -108,6 +108,47 @@ fn release_programs() -> Result<PathBuf, String> {
     })
 }
 
+/// The account service this unit asks which unit a key belongs to and declares its relations to, and the key it
+/// calls under (docs/boundary-api.md, 「Callers」).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountSettings {
+  /// The account service's base address.
+  pub url: String,
+  /// The file holding the account service's bearer token.
+  pub token_file: PathBuf,
+  /// The file holding this unit's own key, `env/identity/discord.token` under the data root.
+  pub identity_file: PathBuf,
+}
+
+impl AccountSettings {
+  /// The settings as the environment gives them: none where no address is named, which is a deployment with no
+  /// account service; an address with no token file or no key file is refused, naming what is missing.
+  pub fn from_environment() -> Result<Option<Self>, Vec<String>> {
+    let Some(url) = given("BMO_DISCORD_ACCOUNT_URL") else {
+      return Ok(None);
+    };
+    let token_file = given("BMO_DISCORD_ACCOUNT_TOKEN_FILE");
+    let identity_file = given("BMO_DISCORD_IDENTITY_FILE");
+    let faults: Vec<String> = [
+      ("BMO_DISCORD_ACCOUNT_TOKEN_FILE", token_file.is_none()),
+      ("BMO_DISCORD_IDENTITY_FILE", identity_file.is_none()),
+    ]
+    .into_iter()
+    .filter(|(_, missing)| *missing)
+    .map(|(name, _)| format!("{name} is not set, and BMO_DISCORD_ACCOUNT_URL names an account service"))
+    .collect();
+
+    match (token_file, identity_file) {
+      (Some(token_file), Some(identity_file)) => Ok(Some(Self {
+        url,
+        token_file: PathBuf::from(token_file),
+        identity_file: PathBuf::from(identity_file),
+      })),
+      _ => Err(faults),
+    }
+  }
+}
+
 /// What the service stands on.
 pub struct Config {
   /// Whether the application's bot token is set, which the `bot-account` mode stands on.
@@ -124,6 +165,8 @@ pub struct Config {
   pub receiver_url: String,
   /// The token the receiver's routes take.
   pub receiver_token: String,
+  /// The account service, where the deployment names one.
+  pub account: Option<AccountSettings>,
 }
 
 impl Config {
@@ -145,8 +188,10 @@ impl Config {
     let receiver_token = required("BMO_DISCORD_RECEIVER_TOKEN");
     let ports = (port("BMO_DISCORD_PORT", SERVICE_PORT), port("BMO_DISCORD_GATEWAY_PORT", GATEWAY_PORT));
 
-    match (ports, People::from_environment()) {
-      ((Ok(port), Ok(gateway_port)), Ok(people)) if faults.is_empty() => Ok(Self {
+    let account = AccountSettings::from_environment();
+
+    match (ports, People::from_environment(), account) {
+      ((Ok(port), Ok(gateway_port)), Ok(people), Ok(account)) if faults.is_empty() => Ok(Self {
         bot_token: given("BMO_DISCORD_TOKEN").is_some(),
         people,
         port,
@@ -154,9 +199,11 @@ impl Config {
         route_token,
         receiver_url,
         receiver_token,
+        account,
       }),
-      ((port, gateway_port), people) => {
+      ((port, gateway_port), people, account) => {
         faults.extend([port.err(), gateway_port.err(), people.err()].into_iter().flatten());
+        faults.extend(account.err().into_iter().flatten());
         Err(faults)
       }
     }
