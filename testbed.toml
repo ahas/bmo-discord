@@ -58,7 +58,15 @@ health = "set -a; . ~/.local/share/bmo-discord/deploy/discord.env; ~/.local/shar
 [[deploy.step]]
 id = "identity"
 phase = "before-flip"
-command = "bmo-testbed identity discord"
+command = '''
+set -eu
+key="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/identity/discord.token"
+if [ ! -s "$key" ]; then
+  mkdir -p "${key%/*}"
+  ( umask 077; printf 'sk-bmo-%s\n' "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" > "$key.writing" )
+  mv "$key.writing" "$key"
+fi
+'''
 
 # The settings an earlier release left, settled before the new release starts on them: the one person's account
 # an earlier release held on this machine under `BMO_DISCORD_OWNER_*` moved to where any person's stands, through
