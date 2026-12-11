@@ -17,6 +17,7 @@ pub mod person_run;
 pub mod policy;
 pub mod private_file;
 pub mod provider;
+pub mod receiver_link;
 pub mod routes;
 pub mod seam;
 pub mod settle_settings;

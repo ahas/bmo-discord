@@ -13,6 +13,7 @@ mod pace;
 mod people;
 mod person_resident;
 mod person_run;
+mod receiver_link;
 mod road;
 mod room_modes;
 mod settle_settings;

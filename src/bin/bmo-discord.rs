@@ -12,6 +12,7 @@ use bmo_chat::{Callers, ChatHealth, ChatProvider, ChatReceiver, ChatReceiverLink
 use bmo_discord::account::{Account, ProviderCallers, RELATIONS, identity_key, read_designed};
 use bmo_discord::config::Config;
 use bmo_discord::provider::DiscordProvider;
+use bmo_discord::receiver_link::ReceiverLinks;
 use bmo_discord::routes::service;
 use bmo_discord::seam::Gateway;
 
@@ -94,16 +95,24 @@ async fn serve() -> Result<(), String> {
     }
     None => None,
   };
-  let receiver_bearer = account.as_ref().map_or(config.receiver_token.as_str(), |(_, key)| key.as_str());
   let gateway = Gateway::new(config.gateway_port, config.route_token.as_str());
   let port = config.port;
   let token = config.route_token.clone();
-  let link = ChatReceiverLink::new(config.receiver_url.as_str(), receiver_bearer)
-    .with_road(bmo_app_transport::apply);
+  let link = |bearer: &str| {
+    ChatReceiverLink::new(config.receiver_url.as_str(), bearer).with_road(bmo_app_transport::apply)
+  };
+  // Under the key the receiver is asked first, and under the old token only where it refuses the key.
+  let (first, old) = match &account {
+    Some((_, key)) => (link(key), Some(link(&config.receiver_token))),
+    None => (link(&config.receiver_token), None),
+  };
   let provider = Arc::new(DiscordProvider::new(config, gateway));
   // The link reads the provider's declaration at each typing mark and presence change, and drops one whose
   // capability the provider does not declare now.
-  let receiver: Arc<dyn ChatReceiver> = Arc::new(link.declared_by(&provider));
+  let receiver: Arc<dyn ChatReceiver> = Arc::new(ReceiverLinks::new(
+    first.declared_by(&provider),
+    old.map(|old| old.declared_by(&provider)),
+  ));
 
   if let Some(reason) = provider.configured() {
     eprintln!("discord: {reason}");
