@@ -14,7 +14,7 @@ why = "The receiver calls every provider route: sends in the bot account's voice
 subject = "service:receiver"
 relation = "act_for"
 object = "discord/user:*"
-why = "A provider call may name the person it acts for in Acting-Account, which is then held to what that person may do here."
+why = "A provider call may name the person it acts for in Acting-Account, and passes only where the receiver acts for that person."
 
 # no relation: a send in a room with no messenger account goes out as the bot account; that is the receiver's
 #   editor right on discord/chat:provider above, and which voice a room uses is the receiver's decision.

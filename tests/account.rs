@@ -25,6 +25,8 @@ const ACCOUNT_TOKEN: &str = "example-account-token";
 const OWN_KEY: &str = "example-own-key";
 const VIEWER_KEY: &str = "example-viewer-key";
 const EDITOR_KEY: &str = "example-editor-key";
+/// The receiver's key: it holds what the lines the stand-in is given say of `service:receiver`.
+const RECEIVER_KEY: &str = "example-receiver-key";
 
 /// A stand-in account service: it knows the keys of two units, one holding `viewer` and the other `editor` on the
 /// provider (which includes viewing), and notes the body of each caller check and the answers it gives a
@@ -34,6 +36,32 @@ struct Accounts {
   checks: Mutex<Vec<Value>>,
   declared: Mutex<Vec<(String, Value)>>,
   answers: Mutex<Vec<u16>>,
+  lines: Mutex<Vec<(String, String)>>,
+}
+
+impl Accounts {
+  /// The service knowing the receiver by the declared lines `keeping` picks.
+  fn declared_as(keeping: impl Fn(&str) -> bool) -> Self {
+    let lines = read_designed(RELATIONS)
+      .expect("relations.toml reads")
+      .into_iter()
+      .filter(|line| line.subject == "service:receiver" && keeping(&line.relation))
+      .map(|line| (line.relation, line.object))
+      .collect();
+
+    Self {
+      lines: Mutex::new(lines),
+      ..Self::default()
+    }
+  }
+
+  // Whether a line holds `relation` on `object`: `editor` also views, and a line on `…:*` covers the whole kind.
+  fn line_holds(&self, relation: &str, object: &str) -> bool {
+    self.lines.lock().unwrap().iter().any(|(held, on)| {
+      (held == relation || (held == "editor" && relation == "viewer"))
+        && on.strip_suffix('*').map_or(on == object, |kind| object.starts_with(kind))
+    })
+  }
 }
 
 impl Accounts {
@@ -51,12 +79,15 @@ impl Accounts {
           it.checks.lock().unwrap().push(body.clone());
           let asked = body["relation"].as_str().unwrap_or_default();
           let key = body["key"].as_str().unwrap_or_default();
-          let holds = match key {
-            EDITOR_KEY => body["object"] == PROVIDER_OBJECT,
-            VIEWER_KEY => body["object"] == PROVIDER_OBJECT && asked == "viewer",
-            _ => false,
-          };
-          let caller = matches!(key, EDITOR_KEY | VIEWER_KEY).then_some("agent-a");
+          // A check naming a person asks what that person holds, and no person holds anything of this unit's.
+          let holds = body["for"].is_null()
+            && match key {
+              EDITOR_KEY => body["object"] == PROVIDER_OBJECT || asked == "act_for",
+              VIEWER_KEY => body["object"] == PROVIDER_OBJECT && asked == "viewer",
+              RECEIVER_KEY => it.line_holds(asked, body["object"].as_str().unwrap_or_default()),
+              _ => false,
+            };
+          let caller = matches!(key, EDITOR_KEY | VIEWER_KEY | RECEIVER_KEY).then_some("agent-a");
 
           (StatusCode::OK, Json(json!({ "caller": caller, "holds": holds })))
         }),
@@ -206,9 +237,41 @@ async fn a_call_acting_for_a_person_asks_for_that_person_and_a_name_that_is_no_n
 
   let checks = accounts.checks.lock().unwrap().clone();
 
-  assert_eq!(checks.len(), 1, "a name that is no number is not asked of the account service");
-  assert_eq!(checks[0]["for"], "user:7");
-  assert_eq!(checks[0]["object"], PROVIDER_OBJECT);
+  let asked: Vec<_> = checks
+    .iter()
+    .map(|check| {
+      (
+        check["relation"].as_str().unwrap(),
+        check["object"].as_str().unwrap(),
+        check["for"].as_str(),
+      )
+    })
+    .collect();
+
+  assert_eq!(
+    asked,
+    [("viewer", PROVIDER_OBJECT, None), ("act_for", "discord/user:7", None)],
+    "two checks that name no person, and none for a name that is no number"
+  );
+}
+
+#[tokio::test]
+async fn the_declared_key_passes_in_a_persons_name_and_not_without_the_act_for_line() {
+  let accounts = Arc::new(Accounts::declared_as(|_| true));
+  let port = routes_over(&accounts.serve().await).await;
+
+  assert_eq!(call(port, "GET", "/health", Some(RECEIVER_KEY), Some("7")).await, 200);
+
+  let sent = call(port, "POST", "/sends", Some(RECEIVER_KEY), Some("7")).await;
+
+  assert!(![401, 403, 404].contains(&sent), "{sent}");
+
+  let accounts = Arc::new(Accounts::declared_as(|relation| relation != "act_for"));
+  let port = routes_over(&accounts.serve().await).await;
+
+  assert_eq!(call(port, "GET", "/health", Some(RECEIVER_KEY), None).await, 200);
+  assert_eq!(call(port, "GET", "/health", Some(RECEIVER_KEY), Some("7")).await, 403);
+  assert_eq!(call(port, "POST", "/sends", Some(RECEIVER_KEY), Some("7")).await, 403);
 }
 
 #[tokio::test]

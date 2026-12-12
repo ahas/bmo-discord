@@ -219,8 +219,9 @@ holds `editor` on the one object `discord/chat:provider`, which every provider r
   unit's own, and the service declares the relations to the account service under it at its start, asking again every
   five seconds while the service does not answer, saying a refusal once, never holding up the start;
 - a provider route taking a bearer that is not the route token asks the account service whether the unit the key belongs
-  to holds `viewer` (a read) or `editor` (any other call) on the object, for the person `Acting-Account` names where it
-  names one, and answers 403 where it does not, where the key is unknown or where the account service does not answer;
+  to holds `viewer` (a read) or `editor` (any other call) on the object and, where `Acting-Account` names a person,
+  `act_for` on `discord/user:<id>`, two checks that name no person themselves; it answers 403 where either fails, where
+  the key is unknown or where the account service does not answer;
 - the receiver is called with the key as its bearer, and a call it refuses 401 or 403 is made once more under
   `BMO_DISCORD_RECEIVER_TOKEN`, whose answer stands; the retry is said once, with neither credential in the line.
 - the node service is called the same way, the key first and the caller token once more where the key is refused.

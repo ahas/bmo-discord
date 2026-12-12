@@ -136,20 +136,10 @@ impl Account {
     })
   }
 
-  /// `POST /callers/check`: whether the unit the `key` belongs to holds `relation` on `object`, and for
-  /// `acting_for`, a person `user:<id>`, also whether it acts for them and they hold it.
-  pub async fn check_caller(
-    &self,
-    key: &str,
-    relation: &str,
-    object: &str,
-    acting_for: Option<&str>,
-  ) -> Result<Verdict, String> {
-    let mut body = json!({ "key": key, "relation": relation, "object": object });
-
-    if let Some(person) = acting_for {
-      body["for"] = json!(person);
-    }
+  /// `POST /callers/check`: whether the unit the `key` belongs to holds `relation` on `object`. No person is named
+  /// with it: a check naming one asks what that person holds on the object, and no person holds one of this unit's.
+  pub async fn check_caller(&self, key: &str, relation: &str, object: &str) -> Result<Verdict, String> {
+    let body = json!({ "key": key, "relation": relation, "object": object });
 
     let answer = self
       .client
@@ -227,13 +217,23 @@ impl ProviderCallers {
   pub fn new(account: Arc<Account>) -> Self {
     Self { account }
   }
+
+  async fn holds(&self, key: &str, relation: &str, object: &str) -> bool {
+    match self.account.check_caller(key, relation, object).await {
+      Ok(verdict) => verdict.holds,
+      Err(why) => {
+        eprintln!("discord: a caller's key is not admitted: {why}");
+        false
+      }
+    }
+  }
 }
 
 #[async_trait]
 impl Callers for ProviderCallers {
   /// A read asks `viewer` on the provider and any other call `editor`; a call naming the person it acts for asks
-  /// it for that person too, and one naming a person that is no number is refused. A key the account service does
-  /// not know or does not answer for is not admitted.
+  /// besides that the unit holds `act_for` on that person, and one naming a person that is no number is refused. A
+  /// key the account service does not know or does not answer for is not admitted.
   async fn admits(&self, key: &str, call: &Call<'_>) -> bool {
     let relation = if call.method == Method::GET || call.method == Method::HEAD {
       "viewer"
@@ -242,18 +242,16 @@ impl Callers for ProviderCallers {
     };
     let person = match call.acting {
       Some(acting) => match acting.trim().parse::<i64>() {
-        Ok(number) => Some(format!("user:{number}")),
+        Ok(number) => Some(format!("discord/user:{number}")),
         Err(_) => return false,
       },
       None => None,
     };
 
-    match self.account.check_caller(key, relation, PROVIDER_OBJECT, person.as_deref()).await {
-      Ok(verdict) => verdict.holds,
-      Err(why) => {
-        eprintln!("discord: a caller's key is not admitted: {why}");
-        false
+    self.holds(key, relation, PROVIDER_OBJECT).await
+      && match person {
+        Some(person) => self.holds(key, "act_for", &person).await,
+        None => true,
       }
-    }
   }
 }
