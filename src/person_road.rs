@@ -6,16 +6,19 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use bmo_chat::{ChatAccountWay, ChatMessengerAccount};
+use reqwest::header::{AUTHORIZATION, HeaderValue};
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
+use crate::account::identity_key;
 use crate::config::People;
 use crate::env_file::env_file_value;
 use crate::pace::Pace;
@@ -60,10 +63,13 @@ pub trait NodeRuns: Send + Sync {
   async fn download(&self, node: &str, account: i64, path: &str) -> Result<Vec<u8>, String>;
 }
 
-/// The node service over HTTP, as a caller with the token its file holds, read again for every call.
+/// The node service over HTTP, under the unit's key where one stands and once more under the caller token its file
+/// holds where the node service refuses the key, else under that token alone; both files read again for every call.
 pub struct NodeService {
   base: String,
   token_file: PathBuf,
+  key_file: Option<PathBuf>,
+  said: AtomicBool,
   http: reqwest::Client,
 }
 
@@ -75,10 +81,18 @@ impl NodeService {
     Self {
       base: base.trim_end_matches('/').to_owned(),
       token_file: token_file.to_owned(),
+      key_file: None,
+      said: AtomicBool::new(false),
       http: bmo_app_transport::apply(reqwest::Client::builder(), base)
         .build()
         .expect("a client with no TLS always builds"),
     }
+  }
+
+  /// The same caller asking under the key `key_file` holds first; none leaves the calls under the caller token.
+  pub fn keyed(mut self, key_file: Option<&Path>) -> Self {
+    self.key_file = key_file.map(Path::to_owned);
+    self
   }
 
   fn token(&self) -> Result<String, String> {
@@ -98,12 +112,42 @@ impl NodeService {
     Ok(url)
   }
 
+  // The request sent under the key and, where the node service answers 401 or 403, once more under the caller
+  // token, since it may still be a release that knows no key; the second answer stands.
+  async fn sent(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
+    let unreached = |why: reqwest::Error| format!("the node service could not be reached: {why}");
+    let key = self.key_file.as_deref().and_then(|file| identity_key(file).ok());
+    let (first, old) = match key {
+      Some(key) => (key, self.token().ok()),
+      None => (self.token()?, None),
+    };
+    let (http, built) = request.bearer_auth(first).build_split();
+    let built = built.map_err(unreached)?;
+    let again = old.and_then(|old| {
+      let mut again = built.try_clone()?;
+      let mut bearer = HeaderValue::try_from(format!("Bearer {old}")).ok()?;
+
+      bearer.set_sensitive(true);
+      again.headers_mut().insert(AUTHORIZATION, bearer);
+
+      Some(again)
+    });
+    let answer = http.execute(built).await.map_err(unreached)?;
+
+    match again {
+      Some(again) if matches!(answer.status().as_u16(), 401 | 403) => {
+        if !self.said.swap(true, Ordering::Relaxed) {
+          eprintln!("discord: the node service refused the key; asked again under the caller token");
+        }
+
+        http.execute(again).await.map_err(unreached)
+      }
+      _ => Ok(answer),
+    }
+  }
+
   async fn answered(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
-    let answer = request
-      .bearer_auth(self.token()?)
-      .send()
-      .await
-      .map_err(|why| format!("the node service could not be reached: {why}"))?;
+    let answer = self.sent(request).await?;
 
     if answer.status().is_success() {
       return Ok(answer);
@@ -324,11 +368,11 @@ impl PersonRoad {
     }
   }
 
-  /// The road the configuration stands up: its node service, its folders and the address and client name every
-  /// run is told.
-  pub fn configured(people: &People) -> Self {
+  /// The road the configuration stands up: its node service, asked under the key `key_file` holds where one is
+  /// named, its folders and the address and client name every run is told.
+  pub fn configured(people: &People, key_file: Option<&Path>) -> Self {
     Self::new(
-      Arc::new(NodeService::new(&people.node_url, &people.node_token_file)),
+      Arc::new(NodeService::new(&people.node_url, &people.node_token_file).keyed(key_file)),
       people.secrets.clone(),
       people.program_dir.clone(),
       people.api.clone(),

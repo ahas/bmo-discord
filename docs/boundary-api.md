@@ -223,6 +223,7 @@ holds `editor` on the one object `discord/chat:provider`, which every provider r
   names one, and answers 403 where it does not, where the key is unknown or where the account service does not answer;
 - the receiver is called with the key as its bearer, and a call it refuses 401 or 403 is made once more under
   `BMO_DISCORD_RECEIVER_TOKEN`, whose answer stands; the retry is said once, with neither credential in the line.
+- the node service is called the same way, the key first and the caller token once more where the key is refused.
 
 The seam's routes between the service and the gateway are one unit's two processes and take the route token alone.
 Where no account service is named, the provider answers the route token alone and declares nothing. The `node-caller`

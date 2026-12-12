@@ -68,8 +68,11 @@ pub struct DiscordProvider {
 
 impl DiscordProvider {
   pub fn new(config: Config, gateway: Gateway) -> Self {
+    let key_file = config.account.as_ref().map(|account| account.identity_file.as_path());
+    let people = config.people.as_ref().map(|people| Arc::new(PersonRoad::configured(people, key_file)));
+
     Self {
-      people: config.people.as_ref().map(|people| Arc::new(PersonRoad::configured(people))),
+      people,
       config,
       dialect: DiscordMarkdown::new(),
       gateway,
