@@ -43,15 +43,16 @@ the account service admits (「Callers」). This repository adds no public route
 ### This repository's own routes
 
 The routes the gateway calls, stated with the seam (「The service's routes, called by the gateway」). They are on
-the loopback and take the same bearer as every other route.
+the loopback and take the route token alone (「Callers」).
 
 ## Calls made on the node service
 
 The person road runs one call as one command on the node the person's messenger account names, and lays its
 program there where the node's copy is not the one this release carries (docs/people.md, 「The program on the
-node」). Every call goes to `BMO_DISCORD_NODE_URL` with this provider's own caller token, read again from
-`BMO_DISCORD_NODE_TOKEN_FILE` for each request, as a caller the node service lets make a run and a file transfer
-on a person's own node and no other's (the node service's `docs/api.md`, 「Runs」 and 「File transfer」).
+node」). Every call goes to `BMO_DISCORD_NODE_URL` under this unit's own key where an account service is named,
+and once more under this provider's caller token, read again from `BMO_DISCORD_NODE_TOKEN_FILE` for each request,
+where the node service refuses the key; the node service lets it make a run and a file transfer on a person's own
+node and no other's (the node service's `docs/api.md`, 「Runs」 and 「File transfer」).
 
 | Route | Body or query | What for |
 |---|---|---|
@@ -65,9 +66,9 @@ over its own login alone, answers with its own refusal and the call fails with i
 
 ## Calls made on the receiving side
 
-Every hand-over goes through bmo-chat's receiver link to `BMO_DISCORD_RECEIVER_URL`, with
-`BMO_DISCORD_RECEIVER_TOKEN`, or with this unit's own key where an account service is named (「Callers」), as the
-protocol states it:
+Every hand-over goes through bmo-chat's receiver link to `BMO_DISCORD_RECEIVER_URL`, under this unit's own key
+where an account service is named and `BMO_DISCORD_RECEIVER_TOKEN` otherwise (「Callers」), as the protocol states
+it:
 
 | Route | What is handed over |
 |---|---|
@@ -187,7 +188,7 @@ This provider's own:
 |---|---|---|
 | `BMO_DISCORD_PORT` | both | the loopback port the service listens on; 3230 where unset, and a value that is no port number stops either process's start |
 | `BMO_DISCORD_GATEWAY_PORT` | both | the loopback port the gateway listens on; 3231 where unset, and a value that is no port number stops either process's start |
-| `BMO_DISCORD_ROUTE_TOKEN` | both | the bearer every route of the service and of the gateway takes; required |
+| `BMO_DISCORD_ROUTE_TOKEN` | both | the token every route of the service and of the gateway takes, beside which a provider route admits a unit's key (「Callers」); required |
 | `BMO_DISCORD_RECEIVER_URL` | service | the receiving side's base address; required |
 | `BMO_DISCORD_RECEIVER_TOKEN` | service | the token the receiving side's routes take; required |
 | `BMO_DISCORD_ACCOUNT_URL` | service | the account service's base address; none means no account service (「Callers」) |
