@@ -15,7 +15,9 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 use crate::person_call::{HeardKind, HeardLine, RoomRow};
-use crate::person_run::{ResidentSettings, ResidentState, SETTINGS_FILE, now_seconds, resident_state};
+use crate::person_run::discord::given_name;
+use crate::person_run::now_seconds;
+use crate::person_run::pump::{ResidentSettings, ResidentState, SETTINGS_FILE, resident_state};
 use crate::policy::{POLICY, fill};
 
 /// Discord's socket opcodes the resident speaks.
@@ -164,7 +166,7 @@ impl Resident {
       folder: folder.to_owned(),
       state: ResidentState {
         pid: std::process::id(),
-        program: crate::person_run::program_digest(),
+        program: crate::person_run::pump::program_digest(),
         ..ResidentState::default()
       },
       claimed: false,
@@ -498,14 +500,7 @@ impl Resident {
       }
       let person = people.first();
       let user = person.and_then(|person| person.get("id")).and_then(Value::as_str).map(str::to_owned);
-      let name = person
-        .and_then(|person| {
-          ["global_name", "username"]
-            .iter()
-            .find_map(|key| person.get(*key).and_then(Value::as_str))
-        })
-        .unwrap_or_default()
-        .to_owned();
+      let name = person.and_then(given_name).unwrap_or_default().to_owned();
       rooms.push(RoomRow {
         channel: channel.clone(),
         guild: None,
@@ -559,17 +554,7 @@ impl Resident {
         .and_then(Value::as_str)
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
-        .unwrap_or_else(|| {
-          people
-            .iter()
-            .filter_map(|person| {
-              ["global_name", "username"]
-                .iter()
-                .find_map(|key| person.get(*key).and_then(Value::as_str))
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-        });
+        .unwrap_or_else(|| people.iter().filter_map(given_name).collect::<Vec<_>>().join(", "));
       self.groups.insert(id.to_owned(), title);
     }
     self.channels.insert(id.to_owned(), people);

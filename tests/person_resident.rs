@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 
 use bmo_discord::person_call::{HeardLine, RoomRow};
-use bmo_discord::person_run::{ResidentSettings, SETTINGS_FILE, now_seconds};
+use bmo_discord::person_run::now_seconds;
+use bmo_discord::person_run::pump::{ResidentSettings, SETTINGS_FILE};
 use bmo_discord::policy::POLICY;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};

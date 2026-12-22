@@ -895,7 +895,7 @@ async fn a_pump_hands_the_lines_read_and_lets_go_of_the_taken() {
     folder.0.join(&POLICY.people.resident_file),
     json!({
       "pid": 1, "beat": bmo_discord::person_run::now_seconds(), "connected": true, "user": ACCOUNT,
-      "program": bmo_discord::person_run::program_digest(),
+      "program": bmo_discord::person_run::pump::program_digest(),
     })
     .to_string(),
   )
@@ -928,8 +928,8 @@ async fn a_pump_hands_the_lines_read_and_lets_go_of_the_taken() {
   assert!(connected);
   assert_eq!(user.as_deref(), Some(ACCOUNT));
   assert!(folder.0.join(&POLICY.people.pumped_file).exists(), "the pump left its stamp");
-  let settings: bmo_discord::person_run::ResidentSettings = serde_json::from_str(
-    &std::fs::read_to_string(folder.0.join(bmo_discord::person_run::SETTINGS_FILE))
+  let settings: bmo_discord::person_run::pump::ResidentSettings = serde_json::from_str(
+    &std::fs::read_to_string(folder.0.join(bmo_discord::person_run::pump::SETTINGS_FILE))
       .expect("settings were left"),
   )
   .expect("the settings are JSON");
@@ -987,7 +987,8 @@ async fn a_stop_leaves_the_word_in_the_folder() {
 
 #[test]
 fn a_pump_leaves_a_resident_of_its_own_program_and_replaces_one_of_another_release() {
-  use bmo_discord::person_run::{ResidentState, now_seconds, resident_stands};
+  use bmo_discord::person_run::now_seconds;
+  use bmo_discord::person_run::pump::{ResidentState, resident_stands};
 
   let state = |beat: u64, program: &str| ResidentState {
     pid: 1,
