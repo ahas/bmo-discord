@@ -43,6 +43,10 @@ flowchart LR
   node of the person's and never in the bot's account; a call that cannot run there fails saying
   why. The node service answers a run on a node whose resident program is not attached, or on a node reached
   over its own login alone, with its own refusal, which the call passes on.
+- **A send says whether anything may have gone out.** One stopped before the run (the gateway not reached for
+  the room, the node not reached or the program or a file not laid on it) is refused `not-ready`, the reason
+  written to the service's log. A run that fails or ends without an answer may have written, so the send is a
+  failure and no refusal. What the person settles is refused `platform` in the run's words.
 - **What a person's account does:** a send of words (`text`), a picture with its words (`photo`), several
   pictures with their words in one message (`album`, declared while the road stands) and any other file, a video,
   a sound or a document (`document`) — in the person's own voice (`human-reader`) or the agent's behind its prefix

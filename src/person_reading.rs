@@ -220,7 +220,9 @@ async fn pump(road: Arc<PersonRoad>, gateway: Gateway, read_sets: ReadSets, acco
       PersonAnswer::Done { .. } => {
         tokio::time::sleep(pause).await;
       }
-      PersonAnswer::Refused { reason } | PersonAnswer::Failed { reason } => {
+      PersonAnswer::Refused { reason }
+      | PersonAnswer::Failed { reason }
+      | PersonAnswer::Unplaced { reason } => {
         say(Some(reason));
         tokio::time::sleep(pause).await;
         pause = (pause * 2).min(last);

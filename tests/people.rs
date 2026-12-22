@@ -959,6 +959,43 @@ async fn what_discord_says_no_to_comes_back_as_the_call_said_it() {
 }
 
 #[tokio::test]
+async fn a_send_stopped_before_its_run_is_not_ready() {
+  let holding = Road::new("unplaced", Some("a-token-for-tests"), b"program");
+  let node = Node::new(Vec::new());
+  let node_port = gateway(node.clone().router()).await;
+  let seam_port = gateway(Seam::new().router()).await;
+  let closed = closed_port();
+
+  for (node_port, seam_port) in [(closed, seam_port), (node_port, closed)] {
+    let provider = provider_over(true, seam_port, Some(holding.people(node_port, "http://127.0.0.1:9")));
+    let answer = provider.send(spoken("not yet")).await;
+
+    assert!(
+      matches!(answer, Ok(ChatSendResult::Refused(ChatRefusal::NotReady { .. }))),
+      "{answer:?}"
+    );
+  }
+
+  assert!(node.asked().runs.is_empty());
+}
+
+#[tokio::test]
+async fn a_run_that_fails_leaves_the_send_a_failure_and_no_refusal() {
+  let holding = Road::new("unsure", Some("a-token-for-tests"), b"program");
+  let (provider, _node, _seam) = road(
+    vec![PersonAnswer::Failed {
+      reason: "the connection dropped".to_owned(),
+    }],
+    &holding,
+  )
+  .await;
+
+  let answer = provider.send(spoken("maybe sent")).await;
+
+  assert!(answer.is_err(), "{answer:?}");
+}
+
+#[tokio::test]
 async fn a_program_is_laid_on_a_node_that_does_not_hold_this_release_s() {
   let holding = Road::new("carry", Some("a-token-for-tests"), b"program");
   let (provider, node, _seam) = road(

@@ -334,6 +334,13 @@ struct Carried {
   checksum: String,
 }
 
+/// The program as it stands on a node, ready for its run.
+struct Placed {
+  system: &'static dyn NodeSystem,
+  program: String,
+  account_folder: String,
+}
+
 /// The road: the node service, the secret space's folder, the folder the programs stand in, and what every run
 /// is told to call and as whom.
 pub struct PersonRoad {
@@ -484,10 +491,20 @@ impl PersonRoad {
     call: &PersonCall,
     files: &[Laying],
   ) -> PersonAnswer {
-    match self.run_on(node, account, call, files).await {
+    let failed = |why: String| fill(&POLICY.people.node_failed, &[("node", node), ("why", &why)]);
+    let placed = match self.placed(node, account, files).await {
+      Ok(placed) => placed,
+      Err(why) => {
+        return PersonAnswer::Unplaced {
+          reason: failed(why),
+        };
+      }
+    };
+
+    match self.ran(node, account, &placed, call).await {
       Ok(answer) => answer,
       Err(why) => PersonAnswer::Failed {
-        reason: fill(&POLICY.people.node_failed, &[("node", node), ("why", &why)]),
+        reason: failed(why),
       },
     }
   }
@@ -539,14 +556,8 @@ impl PersonRoad {
     Arc::clone(accounts.entry(account).or_default())
   }
 
-  /// The program laid on the node where it does not hold the one carried, then run with the call.
-  async fn run_on(
-    &self,
-    node: &str,
-    account: i64,
-    call: &PersonCall,
-    files: &[Laying],
-  ) -> Result<PersonAnswer, String> {
+  /// The program laid on the node where it does not hold the one carried, and the call's files beside it.
+  async fn placed(&self, node: &str, account: i64, files: &[Laying]) -> Result<Placed, String> {
     let shell = self.node.shell(node).await?;
     let system =
       system_of(&shell).ok_or_else(|| format!("the node's shell {shell} is no system the road runs"))?;
@@ -581,18 +592,38 @@ impl PersonRoad {
         .await?;
     }
 
+    Ok(Placed {
+      system,
+      program,
+      account_folder,
+    })
+  }
+
+  /// The placed program run with the call, and its answer.
+  async fn ran(
+    &self,
+    node: &str,
+    account: i64,
+    placed: &Placed,
+    call: &PersonCall,
+  ) -> Result<PersonAnswer, String> {
+    let Placed {
+      system,
+      program,
+      account_folder,
+    } = placed;
     let env = BTreeMap::from([
       (CALL_VARIABLE.to_owned(), call.encoded()),
       (FOLDER_VARIABLE.to_owned(), account_folder.clone()),
     ]);
-    let ended = self.node.run(node, account, system.shell(), &system.run(&program), env).await?;
+    let ended = self.node.run(node, account, system.shell(), &system.run(program), env).await?;
 
     if let Some(answer) = answer_of(&ended.stdout) {
       return Ok(answer);
     }
 
     if ended.stdout_cut {
-      let path = system.join(&account_folder, &POLICY.people.answer_file);
+      let path = system.join(account_folder, &POLICY.people.answer_file);
       let bytes = self.node.download(node, account, &path).await?;
       return serde_json::from_slice(&bytes).map_err(|why| format!("the answer file did not read: {why}"));
     }

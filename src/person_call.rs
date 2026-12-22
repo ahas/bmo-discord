@@ -152,6 +152,8 @@ pub enum PersonAnswer {
   Refused { reason: String },
   /// The act could not be done this time: the connection to Discord, or the call, failed.
   Failed { reason: String },
+  /// The node could not be reached or readied, so the program was never run with the call.
+  Unplaced { reason: String },
 }
 
 /// What a done act answers.

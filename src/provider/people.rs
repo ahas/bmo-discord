@@ -4,9 +4,9 @@
 //! messages.
 
 use bmo_chat::{
-  ChatContact, ChatContactKind, ChatDialect, ChatFailure, ChatMessengerAccount, ChatProvider, ChatSend,
-  ChatSendRequest, ChatSendResult, ChatSent, ChatStart, ChatStartRequest, ChatStartResult, ChatVoice,
-  ProviderRoom,
+  ChatContact, ChatContactKind, ChatDialect, ChatFailure, ChatMessengerAccount, ChatProvider, ChatRefusal,
+  ChatSend, ChatSendRequest, ChatSendResult, ChatSent, ChatStart, ChatStartRequest, ChatStartResult,
+  ChatVoice, ProviderRoom,
 };
 
 use super::person_files::Gathered;
@@ -15,6 +15,7 @@ use crate::people::{PeopleAsk, PersonRoomAsk, PersonRoomsAsk, PersonSend, RoomCh
 use crate::person_call::{Attached, Done, PersonAct, PersonAnswer};
 use crate::person_road::{Laying, PersonRoad, sha256};
 use crate::policy::{POLICY, WORDS, fill};
+use crate::seam::GatewayFailure;
 
 impl DiscordProvider {
   /// The road and the account a call goes through, or why there is none.
@@ -101,6 +102,7 @@ impl DiscordProvider {
       message_id,
     } = match self.gateway.room_channel(request.room_id, request.reply_to_message_id).await {
       Ok(held) => held,
+      Err(GatewayFailure::Transport(why)) => return Ok(self.unsent(&why)),
       Err(failure) => return Err(failure.into()),
     };
 
@@ -159,11 +161,12 @@ impl DiscordProvider {
         done: Done::Written { message, author },
       } => (message, author),
       PersonAnswer::Done { done } => return Err(format!("a write was answered {done:?}").into()),
-      // A refusal the person settles and a failure of this one time both go back as the call's own answer:
-      // nothing is retried, and the words say which it was (docs/people.md, 「The credential」).
-      PersonAnswer::Refused { reason } | PersonAnswer::Failed { reason } => {
+      PersonAnswer::Refused { reason } => {
         return Ok(ChatSendResult::Refused(self.platform_refusal(reason)));
       }
+      PersonAnswer::Unplaced { reason } => return Ok(self.unsent(&reason)),
+      // The run may have written before it failed, so the send is a failure and no refusal.
+      PersonAnswer::Failed { reason } => return Err(reason.into()),
     };
 
     // The gateway is what numbers this provider's messages, and it is told the voice the line went out in, the
@@ -186,6 +189,14 @@ impl DiscordProvider {
     }))
   }
 
+  /// The answer to a send that was stopped before anything was asked of Discord.
+  fn unsent(&self, why: &str) -> ChatSendResult {
+    eprintln!("discord: a send is answered not-ready: {why}");
+    ChatSendResult::Refused(ChatRefusal::NotReady {
+      label: self.label().to_owned(),
+    })
+  }
+
   /// The people one person's own account can write to, each under the number this provider gives them, with the
   /// one-to-one that account already stands in with them.
   pub(super) async fn contacts_of_person(
@@ -199,7 +210,9 @@ impl DiscordProvider {
         done: Done::Contacts { people },
       } => people,
       PersonAnswer::Done { done } => return Err(format!("a listing was answered {done:?}").into()),
-      PersonAnswer::Refused { reason } | PersonAnswer::Failed { reason } => return Err(reason.into()),
+      PersonAnswer::Refused { reason }
+      | PersonAnswer::Failed { reason }
+      | PersonAnswer::Unplaced { reason } => return Err(reason.into()),
     };
 
     let numbered = self
@@ -268,7 +281,9 @@ impl DiscordProvider {
         done: Done::Rooms { rooms },
       } => rooms,
       PersonAnswer::Done { done } => return Err(format!("a room listing was answered {done:?}").into()),
-      PersonAnswer::Refused { reason } | PersonAnswer::Failed { reason } => return Err(reason.into()),
+      PersonAnswer::Refused { reason }
+      | PersonAnswer::Failed { reason }
+      | PersonAnswer::Unplaced { reason } => return Err(reason.into()),
     };
 
     if rooms.is_empty() {
@@ -368,7 +383,7 @@ impl DiscordProvider {
       PersonAnswer::Refused { reason } => {
         return Ok(ChatStartResult::Refused(self.platform_refusal(reason)));
       }
-      PersonAnswer::Failed { reason } => return Err(reason.into()),
+      PersonAnswer::Failed { reason } | PersonAnswer::Unplaced { reason } => return Err(reason.into()),
     };
     let (channel, recipient, name) = opened;
     let title = named(name.as_deref());
