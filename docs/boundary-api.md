@@ -158,8 +158,9 @@ naming the missing setting and the modes that are down (`docs/api.md`, 「Health
 Discord rejects is a failing deployment, and health answers not ready.
 
 The person road, which reaches every person's own account on their own node, the same way for every person
-(`docs/people.md`, 「Standing up the road」). These three stand it up or none of it does, and a deployment with
-none of them holds the bot account alone; no person's account or token is part of this configuration:
+(`docs/people.md`, 「Standing up the road」). `BMO_DISCORD_NODE_URL`, `BMO_DISCORD_NODE_TOKEN_FILE` and
+`BMO_DISCORD_PEOPLE_SECRETS` stand it up or none of it does, and a deployment with none of them holds the bot
+account alone; no person's account or token is part of this configuration:
 
 | Variable | Read by | Meaning |
 |---|---|---|
@@ -167,6 +168,7 @@ none of them holds the bot account alone; no person's account or token is part o
 | `BMO_DISCORD_NODE_TOKEN_FILE` | service | the file this provider's caller token stands in, read again for every call on the node service |
 | `BMO_DISCORD_PEOPLE_SECRETS` | service | the folder the people's own secret space stands under: one person's sign-in (a login and password, or a token) is `users/<account>/discord-sign-in` within it |
 | `BMO_DISCORD_PERSON_DIR` | service | the folder the release's node programs stand in; its own `person/` beside `bin/` where unset, and a service whose running binary stands in no release's `bin/` refuses to start |
+| `BMO_DISCORD_PERSON_SOCKET_URL` | service | the socket address a person's account is read on; Discord's own, `socket_url` of `policy/discord.toml`, where unset |
 
 The person program, which the service starts on a person's node for each call, reads two variables the service sets for the run:
 
@@ -269,7 +271,7 @@ with the reason, where the service does not answer or answers not ready.
 | Client | File | Calls |
 |---|---|---|
 | Rust | `src/seam.rs` | the gateway's routes |
-| TypeScript | `gateway/src/seam.ts` | the service's hand-over route |
+| TypeScript | `gateway/src/seam.ts` | the service's hand-over, typing-mark and presence-change routes |
 
 Neither client is edited by hand. The provider routes another unit calls are reached through bmo-chat's own
 published clients, `bmo-chat` and `bmo-chat-client`; this repository writes no client of them.

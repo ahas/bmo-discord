@@ -1,7 +1,7 @@
 //! The program a person's node runs (docs/people.md, 「The program on the node」 and 「What a run does」), against
 //! a stand-in Discord: what leaves the machine, and what an answer says when Discord will not do the act.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -12,7 +12,7 @@ use bmo_discord::person_run::{run, written};
 use bmo_discord::policy::{POLICY, fill};
 use serde_json::{Value, json};
 
-use crate::stand_in::gateway;
+use crate::stand_in::{Folder, gateway};
 
 /// The channel and the account a scripted write answers with.
 const CHANNEL: &str = "1234567890123456789";
@@ -52,28 +52,11 @@ fn login(code: Option<&str>) -> SignIn {
   }
 }
 
-/// An account's folder of its own for one test, gone when the test ends.
-struct Folder(PathBuf);
-
-impl Folder {
-  fn new(name: &str) -> Self {
-    let path = std::env::temp_dir().join(format!("discord-person-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&path);
-    std::fs::create_dir_all(&path).expect("the temporary directory takes a folder");
-    Self(path)
-  }
-}
-
-impl Drop for Folder {
-  fn drop(&mut self) {
-    let _ = std::fs::remove_dir_all(&self.0);
-  }
-}
-
 /// One run in a folder of its own.
 async fn ran(call: PersonCall) -> PersonAnswer {
   static RUNS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-  let folder = Folder::new(&format!("run-{}", RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+  let folder =
+    Folder::new("person", &format!("run-{}", RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
   run(&call, &folder.0).await
 }
 
@@ -317,7 +300,7 @@ async fn files_go_out_attached_to_the_one_message_and_leave_the_outbox() {
   let discord = standing(json!([]), json!([]));
   let port = gateway(discord.clone().router()).await;
   discord.uploading(port, 2);
-  let folder = Folder::new("attached");
+  let folder = Folder::new("person", "attached");
   let files = vec![
     laid(&folder.0, "cat.png", "0-aa", "picture", b"png bytes"),
     laid(&folder.0, "notes.pdf", "1-bb", "file", b"pdf bytes"),
@@ -386,7 +369,7 @@ async fn files_with_no_words_carry_no_content() {
   let discord = standing(json!([]), json!([]));
   let port = gateway(discord.clone().router()).await;
   discord.uploading(port, 1);
-  let folder = Folder::new("wordless");
+  let folder = Folder::new("person", "wordless");
   let files = vec![laid(&folder.0, "cat.png", "0-aa", "picture", b"png bytes")];
 
   run(
@@ -419,7 +402,7 @@ async fn a_message_discord_finds_too_large_is_refused_naming_its_files() {
     400,
   )]);
   let port = gateway(discord.clone().router()).await;
-  let folder = Folder::new("too-large");
+  let folder = Folder::new("person", "too-large");
   let files = vec![laid(&folder.0, "clip.mp4", "0-aa", "file", b"0123456789")];
 
   let answer = run(
@@ -514,6 +497,12 @@ async fn a_listing_merges_the_channels_and_friends_the_account_has() {
       ("GET".to_owned(), "/users/@me/relationships".to_owned()),
     ]
   );
+
+  let channels = discord.asked().one("GET", "/users/@me/channels").expect("the channels were asked");
+  let friends = discord.asked().one("GET", "/users/@me/relationships").expect("the friends were asked");
+
+  assert_eq!(channels.header("authorization"), Some(TOKEN));
+  assert_eq!(friends.header("user-agent"), Some("test-road"));
 }
 
 #[tokio::test]
@@ -677,9 +666,7 @@ async fn a_discord_that_cannot_be_reached_fails_saying_so() {
 
 #[test]
 fn the_answer_stands_in_the_account_folder_and_is_printed_whole() {
-  let holding: PathBuf = std::env::temp_dir().join(format!("discord-answer-{}", std::process::id()));
-  let _ = std::fs::remove_dir_all(&holding);
-  std::fs::create_dir_all(&holding).expect("the temporary directory takes a folder");
+  let holding = Folder::new("person", "answer");
   let answer = PersonAnswer::Done {
     done: Done::Contacts {
       people: vec![ContactRow {
@@ -690,9 +677,9 @@ fn the_answer_stands_in_the_account_folder_and_is_printed_whole() {
     },
   };
 
-  let line = written(Path::new(&holding), &answer);
+  let line = written(&holding.0, &answer);
 
-  let held = std::fs::read(holding.join(&POLICY.people.answer_file)).expect("the answer was written");
+  let held = std::fs::read(holding.0.join(&POLICY.people.answer_file)).expect("the answer was written");
   assert_eq!(
     String::from_utf8(held).expect("the answer is UTF-8"),
     serde_json::to_string(&answer).unwrap()
@@ -701,21 +688,6 @@ fn the_answer_stands_in_the_account_folder_and_is_printed_whole() {
     bmo_discord::person_road::answer_of(&format!("some noise\n{line}")).is_some(),
     "the printed line reads back as the answer it carries"
   );
-  let _ = std::fs::remove_dir_all(&holding);
-}
-
-#[tokio::test]
-async fn every_call_carries_the_account_s_token_and_the_client_name() {
-  let discord = standing(json!([]), json!([]));
-  let port = gateway(discord.clone().router()).await;
-
-  ran(call(PersonAct::Contacts, port)).await;
-
-  let channels = discord.asked().one("GET", "/users/@me/channels").expect("the channels were asked");
-  let friends = discord.asked().one("GET", "/users/@me/relationships").expect("the friends were asked");
-
-  assert_eq!(channels.header("authorization"), Some(TOKEN));
-  assert_eq!(friends.header("user-agent"), Some("test-road"));
 }
 
 /// A write the tests sign in for.
@@ -742,7 +714,7 @@ fn signing(login_answer: Value, login_status: u16) -> Arc<Discord> {
 async fn a_login_signs_in_once_and_the_folder_keeps_the_session() {
   let discord = signing(json!({ "user_id": ACCOUNT, "token": "a-session-token" }), 200);
   let port = gateway(discord.clone().router()).await;
-  let folder = Folder::new("login");
+  let folder = Folder::new("person", "login");
 
   let first = run(&signed(hello(), port, login(None)), &folder.0).await;
   let second = run(&signed(hello(), port, login(None)), &folder.0).await;
@@ -764,7 +736,7 @@ async fn a_login_signs_in_once_and_the_folder_keeps_the_session() {
 async fn a_two_factor_account_asks_for_the_code_then_signs_in_with_it() {
   let discord = signing(json!({ "mfa": true, "totp": true, "sms": false, "ticket": "a-ticket" }), 200);
   let port = gateway(discord.clone().router()).await;
-  let folder = Folder::new("code");
+  let folder = Folder::new("person", "code");
 
   let asked = run(&signed(hello(), port, login(None)), &folder.0).await;
   assert_eq!(
@@ -801,7 +773,7 @@ async fn a_two_factor_account_asks_for_the_code_then_signs_in_with_it() {
 async fn a_text_message_account_is_sent_its_code() {
   let discord = signing(json!({ "mfa": true, "totp": false, "sms": true, "ticket": "a-ticket" }), 200);
   let port = gateway(discord.clone().router()).await;
-  let folder = Folder::new("sms");
+  let folder = Folder::new("person", "sms");
 
   let answer = run(&signed(hello(), port, login(None)), &folder.0).await;
 
@@ -819,7 +791,7 @@ async fn a_text_message_account_is_sent_its_code() {
 async fn a_captcha_is_held_and_not_asked_again() {
   let discord = signing(json!({ "captcha_key": ["captcha-required"], "captcha_sitekey": "a-site" }), 400);
   let port = gateway(discord.clone().router()).await;
-  let folder = Folder::new("captcha");
+  let folder = Folder::new("person", "captcha");
 
   let first = run(&signed(hello(), port, login(None)), &folder.0).await;
   let second = run(&signed(hello(), port, login(None)), &folder.0).await;
@@ -842,7 +814,7 @@ async fn a_wrong_password_is_told_in_discord_s_words() {
   });
   let discord = signing(said, 400);
   let port = gateway(discord.clone().router()).await;
-  let folder = Folder::new("wrong");
+  let folder = Folder::new("person", "wrong");
 
   let answer = run(&signed(hello(), port, login(None)), &folder.0).await;
 
@@ -864,7 +836,7 @@ async fn a_refused_session_signs_in_once_again() {
     ("POST", "/messages", json!({ "message": "401: Unauthorized", "code": 0 }), 401),
   ]);
   let port = gateway(discord.clone().router()).await;
-  let folder = Folder::new("refused");
+  let folder = Folder::new("person", "refused");
 
   // The first run signs in now, and a token Discord refuses at once is the person's to settle.
   let first = run(&signed(hello(), port, login(None)), &folder.0).await;
@@ -880,7 +852,7 @@ async fn a_refused_session_signs_in_once_again() {
 
 #[tokio::test]
 async fn a_pump_hands_the_lines_read_and_lets_go_of_the_taken() {
-  let folder = Folder::new("pump");
+  let folder = Folder::new("person", "pump");
   let heard = folder.0.join(&POLICY.people.heard_folder);
   std::fs::create_dir_all(&heard).expect("the folder takes its lines");
   let line = |name: &str| {
@@ -938,7 +910,7 @@ async fn a_pump_hands_the_lines_read_and_lets_go_of_the_taken() {
 
 #[tokio::test]
 async fn the_rooms_are_answered_as_the_resident_wrote_them() {
-  let folder = Folder::new("rooms");
+  let folder = Folder::new("person", "rooms");
 
   let unknown = run(&call(PersonAct::Rooms, 9), &folder.0).await;
   std::fs::write(
@@ -972,7 +944,7 @@ async fn the_rooms_are_answered_as_the_resident_wrote_them() {
 
 #[tokio::test]
 async fn a_stop_leaves_the_word_in_the_folder() {
-  let folder = Folder::new("stop");
+  let folder = Folder::new("person", "stop");
 
   let answer = run(&call(PersonAct::Stop, 9), &folder.0).await;
 

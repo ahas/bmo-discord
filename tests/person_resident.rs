@@ -1,8 +1,6 @@
 //! The resident on a person's node (docs/people.md, 「Reading」), against a stand-in of Discord's socket: which
 //! lines it lays, which rooms it writes down, and which guilds it asks the socket for.
 
-use std::path::PathBuf;
-
 use bmo_discord::person_call::{HeardLine, RoomRow};
 use bmo_discord::person_run::now_seconds;
 use bmo_discord::person_run::pump::{ResidentSettings, SETTINGS_FILE};
@@ -12,27 +10,12 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::stand_in::Folder;
+
 const ACCOUNT: &str = "222222222222222222";
 const FRIEND: &str = "333333333333333333";
 const STRANGER: &str = "444444444444444444";
 const TOKEN: &str = "a-token-for-tests";
-
-struct Folder(PathBuf);
-
-impl Folder {
-  fn new(name: &str) -> Self {
-    let path = std::env::temp_dir().join(format!("discord-resident-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&path);
-    std::fs::create_dir_all(&path).expect("the temporary directory takes a folder");
-    Self(path)
-  }
-}
-
-impl Drop for Folder {
-  fn drop(&mut self) {
-    let _ = std::fs::remove_dir_all(&self.0);
-  }
-}
 
 fn dispatch(kind: &str, sequence: u64, data: Value) -> Message {
   Message::text(json!({ "op": 0, "t": kind, "s": sequence, "d": data }).to_string())
@@ -63,7 +46,7 @@ where
 
 #[tokio::test]
 async fn the_resident_lays_one_to_ones_own_words_and_read_channels_and_writes_its_rooms() {
-  let folder = Folder::new("guilds");
+  let folder = Folder::new("resident", "guilds");
   let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port is free");
   let port = listener.local_addr().expect("the port is known").port();
   let settings = ResidentSettings {

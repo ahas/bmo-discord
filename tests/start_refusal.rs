@@ -27,32 +27,13 @@ fn said(output: &Output) -> String {
 }
 
 #[test]
-fn a_service_port_that_is_no_number_stops_the_start_naming_the_variable() {
-  let output = serve(&[("BMO_DISCORD_PORT", "tester")]);
-
-  assert!(!output.status.success());
-  assert!(said(&output).contains("BMO_DISCORD_PORT must be a port number"), "{}", said(&output));
-}
-
-#[test]
-fn a_gateway_port_that_is_no_number_stops_the_start_naming_the_variable() {
-  let output = serve(&[("BMO_DISCORD_GATEWAY_PORT", "70000")]);
-
-  assert!(!output.status.success());
-  assert!(
-    said(&output).contains("BMO_DISCORD_GATEWAY_PORT must be a port number"),
-    "{}",
-    said(&output)
-  );
-}
-
-#[test]
 fn both_unreadable_ports_are_named_at_once() {
-  let output = serve(&[("BMO_DISCORD_PORT", "x"), ("BMO_DISCORD_GATEWAY_PORT", "y")]);
+  let output = serve(&[("BMO_DISCORD_PORT", "tester"), ("BMO_DISCORD_GATEWAY_PORT", "70000")]);
   let said = said(&output);
 
-  assert!(said.contains("BMO_DISCORD_PORT must be"), "{said}");
-  assert!(said.contains("BMO_DISCORD_GATEWAY_PORT must be"), "{said}");
+  assert!(!output.status.success());
+  assert!(said.contains("BMO_DISCORD_PORT must be a port number"), "{said}");
+  assert!(said.contains("BMO_DISCORD_GATEWAY_PORT must be a port number"), "{said}");
 }
 
 #[test]

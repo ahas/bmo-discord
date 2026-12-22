@@ -4,59 +4,22 @@
 
 use std::sync::{Arc, Mutex};
 
-use axum::Json;
-use axum::Router;
-use axum::extract::{Request, State};
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
 use bmo_chat::{ChatReceiver, ChatReceiverLink, Deletion, RoomsQuery};
 use bmo_discord::receiver_link::ReceiverLinks;
 use serde_json::json;
 
+use crate::stand_in::keyed;
+
 const KEY: &str = "example-unit-key";
 const OLD: &str = "example-old-token";
 
-#[derive(Clone)]
-struct Stand {
-  admitted: &'static str,
-  refusal: StatusCode,
-  bearers: Arc<Mutex<Vec<String>>>,
-}
-
-async fn answer(State(stand): State<Stand>, request: Request) -> Response {
-  let bearer = request
-    .headers()
-    .get(header::AUTHORIZATION)
-    .and_then(|value| value.to_str().ok())
-    .and_then(|value| value.strip_prefix("Bearer "))
-    .unwrap_or_default()
-    .to_owned();
-  let admitted = bearer == stand.admitted;
-
-  stand.bearers.lock().unwrap().push(bearer);
-  match (admitted, request.uri().path()) {
-    (false, _) => (stand.refusal, Json(json!({ "code": "forbidden", "error": "refused" }))).into_response(),
-    (true, "/rooms") => Json(json!({ "items": [], "more": false })).into_response(),
-    (true, _) => Json(json!({})).into_response(),
-  }
-}
-
 /// A receiver taking only `admitted`, refusing any other bearer with `refusal`, and the bearers it was sent.
 async fn receiver(admitted: &'static str, refusal: u16) -> (String, Arc<Mutex<Vec<String>>>) {
-  let bearers = Arc::new(Mutex::new(Vec::new()));
-  let stand = Stand {
-    admitted,
-    refusal: StatusCode::from_u16(refusal).unwrap(),
-    bearers: bearers.clone(),
-  };
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
-
-  tokio::spawn(async move {
-    axum::serve(listener, Router::new().fallback(answer).with_state(stand)).await.unwrap();
-  });
-
-  (address, bearers)
+  keyed(admitted, refusal, |path| match path {
+    "/rooms" => json!({ "items": [], "more": false }),
+    _ => json!({}),
+  })
+  .await
 }
 
 fn links(address: &str, old: Option<&str>) -> ReceiverLinks {

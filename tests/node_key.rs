@@ -2,76 +2,40 @@
 //! caller token (docs/boundary-api.md, 「Callers」), on every route the person road takes.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use axum::Router;
-use axum::extract::Request;
-use axum::http::{StatusCode, header};
-use axum::response::IntoResponse;
 use bmo_discord::config::People;
 use bmo_discord::person_road::{NodeRuns, NodeService, PersonRoad};
 use serde_json::json;
+
+use crate::stand_in::{Folder, keyed};
 
 const KEY: &str = "example-unit-key";
 const OLD: &str = "example-caller-token";
 
 /// A node service taking only `admitted`, refusing any other bearer with `refusal`, and the bearers it was sent.
 async fn node(admitted: &'static str, refusal: u16) -> (String, Arc<Mutex<Vec<String>>>) {
-  let bearers = Arc::new(Mutex::new(Vec::new()));
-  let heard = bearers.clone();
-  let app = Router::new().fallback(move |request: Request| async move {
-    let bearer = request
-      .headers()
-      .get(header::AUTHORIZATION)
-      .and_then(|value| value.to_str().ok())
-      .and_then(|value| value.strip_prefix("Bearer "))
-      .unwrap_or_default()
-      .to_owned();
-    let taken = bearer == admitted;
-
-    heard.lock().unwrap().push(bearer);
-
-    if taken {
-      axum::Json(json!({ "shell": "posix", "exit": 0, "stdout": "", "stderr": "" })).into_response()
-    } else {
-      StatusCode::from_u16(refusal).unwrap().into_response()
-    }
-  });
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
-
-  tokio::spawn(async move {
-    axum::serve(listener, app).await.unwrap();
-  });
-
-  (address, bearers)
+  keyed(
+    admitted,
+    refusal,
+    |_| json!({ "shell": "posix", "exit": 0, "stdout": "", "stderr": "" }),
+  )
+  .await
 }
 
-// A folder holding the unit's key and its caller token.
-struct Files(PathBuf);
+/// A folder holding the unit's key and its caller token.
+fn files(name: &str) -> Folder {
+  let folder = Folder::new("node-key", name);
 
-impl Files {
-  fn new(name: &str) -> Self {
-    let folder = std::env::temp_dir().join(format!("discord-node-key-{name}-{}", std::process::id()));
+  std::fs::write(folder.0.join("discord.token"), format!("{KEY}\n")).unwrap();
+  std::fs::write(folder.0.join("discord-node.token"), format!("{OLD}\n")).unwrap();
 
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("discord.token"), format!("{KEY}\n")).unwrap();
-    std::fs::write(folder.join("discord-node.token"), format!("{OLD}\n")).unwrap();
-
-    Self(folder)
-  }
-}
-
-impl Drop for Files {
-  fn drop(&mut self) {
-    let _ = std::fs::remove_dir_all(&self.0);
-  }
+  folder
 }
 
 #[tokio::test]
 async fn every_route_of_the_road_asks_under_the_key_first_and_once_more_under_the_token_where_refused() {
-  let files = Files::new("routes");
+  let files = files("routes");
 
   for (admitted, refusal, calls) in
     [(KEY, 401, &[KEY][..]), (OLD, 401, &[KEY, OLD][..]), (OLD, 403, &[KEY, OLD][..])]
@@ -91,7 +55,7 @@ async fn every_route_of_the_road_asks_under_the_key_first_and_once_more_under_th
 
 #[tokio::test]
 async fn a_token_refused_too_is_not_tried_again_and_a_unit_with_no_key_asks_under_the_token() {
-  let files = Files::new("refused");
+  let files = files("refused");
   let (base, bearers) = node("another-token", 403).await;
   let token = files.0.join("discord-node.token");
   let missing = files.0.join("missing");
@@ -112,7 +76,7 @@ async fn a_token_refused_too_is_not_tried_again_and_a_unit_with_no_key_asks_unde
 
 #[tokio::test]
 async fn the_configured_road_asks_its_node_under_the_key_the_account_settings_name() {
-  let files = Files::new("configured");
+  let files = files("configured");
   let (base, bearers) = node("another-token", 401).await;
   let people = People {
     node_url: base,

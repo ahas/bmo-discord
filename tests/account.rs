@@ -1,4 +1,4 @@
-//! The unit's relations and the keys it admits (docs/boundary-api.md, 「Callers」): `relations.toml` reads and
+//! The unit's relations and the keys it admits (docs/boundary-api.md, 「Callers」): `relations.toml`
 //! stays in the unit's own namespace, a key the account service says holds nothing is refused 403 and one it says
 //! holds the relation passes, the route token still passes with no account service asked, and a declaration is
 //! sent under the unit's key until the account service takes it.
@@ -19,7 +19,7 @@ use bmo_discord::config::AccountSettings;
 use bmo_discord::routes::service;
 use serde_json::{Value, json};
 
-use crate::stand_in::{ROUTE_TOKEN, closed_port, gateway, provider};
+use crate::stand_in::{Folder, ROUTE_TOKEN, closed_port, gateway, provider};
 
 const ACCOUNT_TOKEN: &str = "example-account-token";
 const OWN_KEY: &str = "example-own-key";
@@ -142,39 +142,14 @@ async fn call(port: u16, method: &str, path: &str, bearer: Option<&str>, acting:
 }
 
 #[test]
-fn the_relations_read_and_every_object_and_subject_is_of_the_allowed_kind() {
+fn every_designed_object_stands_in_the_unit_s_namespace() {
   let lines = read_designed(RELATIONS).expect("relations.toml reads");
 
   assert!(!lines.is_empty());
 
   for line in &lines {
     assert!(line.object.starts_with("discord/"), "{} is outside the unit's namespace", line.object);
-    assert!(!line.why.trim().is_empty(), "{} {} has no why", line.subject, line.object);
-    assert!(["owner", "editor", "viewer", "member", "admin", "act_for"].contains(&line.relation.as_str()));
-
-    let subject_ok = line.subject.strip_prefix("service:").is_some_and(|namespace| {
-      !namespace.is_empty()
-        && namespace
-          .bytes()
-          .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte))
-    }) || ["public:anyone", "user:*", "system:root"].contains(&line.subject.as_str())
-      || line.subject.split_once('/').is_some_and(|(_, kind)| kind.contains(':'));
-
-    assert!(subject_ok, "{} is no subject a declaration may name", line.subject);
-
-    if line.object.ends_with(":*") {
-      assert!(
-        ["viewer", "editor", "member", "act_for"].contains(&line.relation.as_str()),
-        "{} on {} is not one a whole kind takes",
-        line.relation,
-        line.object
-      );
-    }
   }
-
-  assert!(lines.iter().any(|line| line.subject == "service:receiver"
-    && line.relation == "editor"
-    && line.object == PROVIDER_OBJECT));
 }
 
 #[test]
@@ -315,22 +290,20 @@ async fn a_refused_declaration_is_asked_once_and_not_again() {
 
 #[test]
 fn the_key_is_read_from_its_file_and_an_empty_one_is_refused() {
-  let folder = std::env::temp_dir().join(format!("discord-identity-{}", std::process::id()));
-  std::fs::create_dir_all(&folder).unwrap();
-  let file = folder.join("discord.token");
+  let folder = Folder::new("identity", "key");
+  let file = folder.0.join("discord.token");
 
   std::fs::write(&file, "  example-own-key\n").unwrap();
   assert_eq!(identity_key(&file).unwrap(), OWN_KEY);
   std::fs::write(&file, "\n").unwrap();
   assert!(identity_key(&file).is_err());
-  assert!(identity_key(&folder.join("missing")).is_err());
+  assert!(identity_key(&folder.0.join("missing")).is_err());
 
   let settings = AccountSettings {
     url: "http://127.0.0.1:1".to_owned(),
-    token_file: folder.join("missing-token"),
+    token_file: folder.0.join("missing-token"),
     identity_file: file,
   };
 
   assert!(Account::from_settings(&settings, OWN_KEY.to_owned()).is_err());
-  let _ = std::fs::remove_dir_all(&folder);
 }

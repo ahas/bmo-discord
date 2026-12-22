@@ -10,29 +10,7 @@ every person; no account made for the agent is run, since Discord's terms forbid
 
 ## Tests and the test account
 
-- **Most behaviour tests are deferred.** The suite holds the declaration, room-modes, hearing, health,
-  document-send and members tests against a stand-in gateway, and the gateway's bot-token, typing-and-presence,
-  members and private-room tests against a stand-in Discord.
-- **The declaration test** holds the modes and the capabilities the service declares, whatever tokens are set
-  and whatever the gateway answers.
-- **The hearing test** holds `peopleTyping` and `presence` declared as the gateway answers it hears each, and
-  the service telling a typing mark or a presence change only of a room the receiving side listens to.
-- **The health test** holds the service ready with no Discord application, its reason naming the missing
-  setting and every mode down; ready once the gateway answers ready with the token set; and not ready where the
-  gateway does not answer or answers that Discord rejected the token.
-- **The document-send test** holds a file held on disk sent to the gateway inline, and one larger than the
-  dialect's file limit refused by its size without the gateway being asked.
-- **The members test** holds a room's members as the gateway lists them, the gateway's `not-found` as members
-  not held, and none held by an unconfigured provider without the gateway being asked.
-- **The bot-token test** (`gateway/tests/`) holds the gateway's health ready saying the token is not set where it
-  is unset, ready once Discord accepts the token, and not ready, naming the rejection, once Discord refuses it.
-- **The typing-and-presence test** (`gateway/tests/`) holds a typing start told as a ten-second mark in a
-  numbered room, never of the bot account, a typing send in a person's voice refused, the identify's intents, a
-  fresh session's guilds told as one whole list with Discord's states mapped, and each person told beside the
-  rooms they stand in.
-- **The gateway's members test** (`gateway/tests/`) holds a DM's members as its recipient and the bot account,
-  and a guild channel's as the bot account and the writers Discord still holds, each named by nickname, display
-  name or username.
+- **What the tests hold** is stated in `docs/discord.md`, 「Tests」, and `docs/people.md`, 「Tests」.
 - **The testbed's `personal-data` check reads every tracked file** for a mail address, a home path, a telephone number, a
   token and a private network address, and names the file, the line and the kind of each finding
   (`PERSONAL-DATA.md`).

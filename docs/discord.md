@@ -333,4 +333,5 @@ a room's members and modes, what its socket hears, and a document sent inline or
 gateway's tests, against a stand-in Discord, hold the bot token's standing, typing and presence (a typing send in
 a person's voice or for another account refused), a room's members, a person's private room found the same way
 for everyone, and the person road's numbers and lines. The service's language test holds every pack holding the
-same words, and each process's holds a language tag naming its pack. No Discord test account is connected, so the rest of the behaviour tests are deferred.
+same words, and each process's holds a language tag naming its pack.
+No Discord test account is connected, so nothing has been tried against a live Discord server.

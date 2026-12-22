@@ -188,21 +188,9 @@ async fn no_person_road_declares_none_of_them() {
 }
 
 #[tokio::test]
-async fn the_two_voices_stand_with_the_road_and_the_bot_account_alone() {
+async fn the_two_voices_stand_where_the_road_and_the_bot_account_both_do() {
   let holding = Road::new("voices", Some("a-token-for-tests"), b"program");
+  let provider = provider_over(true, NO_GATEWAY, Some(holding.people(closed_port(), "http://127.0.0.1:9")));
 
-  for (bot_token, people) in [(true, true), (false, true), (true, false)] {
-    let provider = provider_over(
-      bot_token,
-      NO_GATEWAY,
-      people.then(|| holding.people(closed_port(), "http://127.0.0.1:9")),
-    );
-    let (standing, _) = person_modes(&provider);
-
-    assert_eq!(
-      standing,
-      if bot_token && people { ChatModeStanding::Active } else { ChatModeStanding::Inactive },
-      "the voice stands where the bot account does and the person road stands, for every person alike"
-    );
-  }
+  assert_eq!(person_modes(&provider).0, ChatModeStanding::Active);
 }

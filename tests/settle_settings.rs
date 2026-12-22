@@ -12,39 +12,28 @@ use axum::{Json, Router};
 use bmo_discord::settle_settings::{AccountMove, AccountService, RoomMove, settle};
 use serde_json::{Value, json};
 
-use crate::stand_in::gateway;
+use crate::stand_in::{Folder, gateway};
 
 const ACCOUNT: i64 = 41;
 const TOKEN: &str = "example-user-token-for-tests";
 
-/// A data root of the test's own, taken away with it.
-struct Root(PathBuf);
-
-impl Root {
-  fn new(name: &str) -> Self {
-    let path = std::env::temp_dir().join(format!("discord-settle-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&path);
-    std::fs::create_dir_all(path.join("env")).expect("the temporary directory takes a folder");
-    Self(path)
-  }
-
-  fn env(&self) -> PathBuf {
-    self.0.join("env/discord.env")
-  }
-
-  fn sign_in(&self) -> PathBuf {
-    self.0.join(format!("env/users/{ACCOUNT}/discord-sign-in"))
-  }
+/// A data root of the test's own, with its `env/`.
+fn data_root(name: &str) -> Folder {
+  let root = Folder::new("settle", name);
+  std::fs::create_dir_all(root.0.join("env")).expect("the temporary directory takes a folder");
+  root
 }
 
-impl Drop for Root {
-  fn drop(&mut self) {
-    let _ = std::fs::remove_dir_all(&self.0);
-  }
+fn env_file(root: &Folder) -> PathBuf {
+  root.0.join("env/discord.env")
+}
+
+fn sign_in_file(root: &Folder) -> PathBuf {
+  root.0.join(format!("env/users/{ACCOUNT}/discord-sign-in"))
 }
 
 /// The env file an earlier release ran on: its own lines around the retired keys, with a comment kept.
-fn earlier(root: &Root) -> String {
+fn earlier(root: &Folder) -> String {
   format!(
     "# the provider's own\nBMO_DISCORD_PORT=4200\nBMO_DISCORD_OWNER_ID=900\nBMO_DISCORD_OWNER_CHANNEL=901\n\
      BMO_DISCORD_OWNER_ACCOUNT={ACCOUNT}\nBMO_DISCORD_OWNER_TOKEN={TOKEN}\nBMO_DISCORD_DATA={data}\n\
@@ -125,7 +114,7 @@ impl Accounts {
   }
 }
 
-fn accounts(root: &Root, messenger: Option<&str>, refuse_messenger: bool) -> Arc<Accounts> {
+fn accounts(root: &Folder, messenger: Option<&str>, refuse_messenger: bool) -> Arc<Accounts> {
   Arc::new(Accounts {
     messenger: Mutex::new(messenger.map(str::to_owned)),
     secrets: root.0.join("env"),
@@ -146,8 +135,8 @@ fn recorder(
 
 #[tokio::test]
 async fn the_account_room_and_keys_move_and_the_rest_of_the_file_stays() {
-  let root = Root::new("moves");
-  std::fs::write(root.env(), earlier(&root)).unwrap();
+  let root = data_root("moves");
+  std::fs::write(env_file(&root), earlier(&root)).unwrap();
   let held = accounts(&root, None, false);
   let service = held.clone().serve().await;
   let asked = Mutex::new(Vec::new());
@@ -177,12 +166,12 @@ async fn the_account_room_and_keys_move_and_the_rest_of_the_file_stays() {
     ],
     "the node is the account service's own pick, and the sign-in goes to the person's own space"
   );
-  assert_eq!(std::fs::read_to_string(root.sign_in()).unwrap(), format!("token={TOKEN}\n"));
+  assert_eq!(std::fs::read_to_string(sign_in_file(&root)).unwrap(), format!("token={TOKEN}\n"));
   assert_eq!(settled.room, RoomMove::Written("room for 901 is 900's private room".to_owned()));
   assert_eq!(*asked.lock().unwrap(), [format!("{} 901 900", root.0.join("discord").display())]);
   assert_eq!(settled.dropped.len(), 5);
   assert_eq!(
-    std::fs::read_to_string(root.env()).unwrap(),
+    std::fs::read_to_string(env_file(&root)).unwrap(),
     format!(
       "# the provider's own\nBMO_DISCORD_PORT=4200\nBMO_DISCORD_DATA={}\nBMO_DISCORD_PEOPLE_SECRETS={}\n",
       root.0.join("discord").display(),
@@ -195,10 +184,10 @@ async fn the_account_room_and_keys_move_and_the_rest_of_the_file_stays() {
 
 #[tokio::test]
 async fn what_the_person_set_themselves_stays_and_a_second_run_finds_nothing() {
-  let root = Root::new("stands");
-  std::fs::write(root.env(), earlier(&root)).unwrap();
-  std::fs::create_dir_all(root.sign_in().parent().unwrap()).unwrap();
-  std::fs::write(root.sign_in(), "login=tester\npassword=example\n").unwrap();
+  let root = data_root("stands");
+  std::fs::write(env_file(&root), earlier(&root)).unwrap();
+  std::fs::create_dir_all(sign_in_file(&root).parent().unwrap()).unwrap();
+  std::fs::write(sign_in_file(&root), "login=tester\npassword=example\n").unwrap();
   let held = accounts(&root, Some("tester-laptop"), false);
   let service = held.clone().serve().await;
   let asked = Mutex::new(Vec::new());
@@ -215,7 +204,10 @@ async fn what_the_person_set_themselves_stays_and_a_second_run_finds_nothing() {
     }
   );
   assert!(!held.calls.lock().unwrap().iter().any(|call| call.starts_with("set ")));
-  assert_eq!(std::fs::read_to_string(root.sign_in()).unwrap(), "login=tester\npassword=example\n");
+  assert_eq!(
+    std::fs::read_to_string(sign_in_file(&root)).unwrap(),
+    "login=tester\npassword=example\n"
+  );
 
   let again = settle(&root.0, || panic!("nothing is asked of the account service"), &recorder(&asked))
     .await
@@ -227,8 +219,8 @@ async fn what_the_person_set_themselves_stays_and_a_second_run_finds_nothing() {
 
 #[tokio::test]
 async fn a_file_with_no_retired_key_is_left_as_it_stands() {
-  let root = Root::new("none");
-  std::fs::write(root.env(), "BMO_DISCORD_PORT=4200\n").unwrap();
+  let root = data_root("none");
+  std::fs::write(env_file(&root), "BMO_DISCORD_PORT=4200\n").unwrap();
   let asked = Mutex::new(Vec::new());
 
   let settled = settle(&root.0, || panic!("nothing is asked of the account service"), &recorder(&asked))
@@ -237,14 +229,14 @@ async fn a_file_with_no_retired_key_is_left_as_it_stands() {
 
   assert!(settled.dropped.is_empty() && settled.kept.is_none());
   assert!(asked.lock().unwrap().is_empty());
-  assert_eq!(std::fs::read_to_string(root.env()).unwrap(), "BMO_DISCORD_PORT=4200\n");
+  assert_eq!(std::fs::read_to_string(env_file(&root)).unwrap(), "BMO_DISCORD_PORT=4200\n");
   assert!(!root.0.join("env/discord.env.before-settle").exists());
 }
 
 #[tokio::test]
 async fn a_move_that_fails_stops_with_the_file_as_it_stood_and_names_no_token() {
-  let root = Root::new("fails");
-  std::fs::write(root.env(), earlier(&root)).unwrap();
+  let root = data_root("fails");
+  std::fs::write(env_file(&root), earlier(&root)).unwrap();
   let service = accounts(&root, None, true).serve().await;
   let asked = Mutex::new(Vec::new());
 
@@ -252,30 +244,30 @@ async fn a_move_that_fails_stops_with_the_file_as_it_stood_and_names_no_token() 
 
   assert!(failed.contains("409") && failed.contains("no-node"), "{failed}");
   assert!(!failed.contains(TOKEN));
-  assert_eq!(std::fs::read_to_string(root.env()).unwrap(), earlier(&root));
+  assert_eq!(std::fs::read_to_string(env_file(&root)).unwrap(), earlier(&root));
   assert!(!root.0.join("env/discord.env.before-settle").exists());
-  assert!(!root.sign_in().exists());
+  assert!(!sign_in_file(&root).exists());
 
   let unreachable = settle(&root.0, || Err("no account service".to_owned()), &recorder(&asked)).await;
 
   assert_eq!(unreachable.unwrap_err(), "no account service");
-  assert_eq!(std::fs::read_to_string(root.env()).unwrap(), earlier(&root));
+  assert_eq!(std::fs::read_to_string(env_file(&root)).unwrap(), earlier(&root));
 }
 
 #[tokio::test]
 async fn a_room_the_store_does_not_take_stops_with_the_file_as_it_stood() {
-  let root = Root::new("room");
+  let root = data_root("room");
   let room_only = format!(
     "BMO_DISCORD_OWNER_ID=900\nBMO_DISCORD_OWNER_CHANNEL=901\nBMO_DISCORD_DATA={}\n",
     root.0.join("discord").display()
   );
-  std::fs::write(root.env(), &room_only).unwrap();
+  std::fs::write(env_file(&root), &room_only).unwrap();
   let store_fails =
     |_: &Path, _: &str, _: &str| Err::<String, String>("the store did not take it".to_owned());
 
   let failed = settle(&root.0, || panic!("no token stands to move"), &store_fails).await;
 
   assert_eq!(failed.unwrap_err(), "the store did not take it");
-  assert_eq!(std::fs::read_to_string(root.env()).unwrap(), room_only);
+  assert_eq!(std::fs::read_to_string(env_file(&root)).unwrap(), room_only);
   assert!(!root.0.join("env/discord.env.before-settle").exists());
 }
