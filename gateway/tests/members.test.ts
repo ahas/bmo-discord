@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { botAccount, discordConfig } from "../src/config";
 import { holdChatMachine } from "../src/machine";
 import { roomMembers } from "../src/members";
-import { discordKey, handleDiscordMessage } from "../src/provider";
+import { handleDiscordMessage } from "../src/provider";
 import { Service } from "../src/seam";
 import { Store } from "../src/store";
 
@@ -135,11 +135,11 @@ async function delivered(channelId: string, authorId: string, inGuild: boolean):
 }
 
 async function numberOf(userId: string): Promise<number | null> {
-  return store.providerNumbers().knownSenderId(discordKey, userId);
+  return store.providerNumbers().knownSenderId(userId);
 }
 
 async function roomOf(channelId: string): Promise<number> {
-  return store.providerNumbers().providerChatId(discordKey, channelId, "");
+  return store.providerNumbers().providerChatId(channelId);
 }
 
 beforeAll(async () => {

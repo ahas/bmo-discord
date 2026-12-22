@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { botAccount, discordConfig } from "../src/config";
 import { holdChatMachine } from "../src/machine";
-import { discordKey, discordProvider, handleDiscordMessage } from "../src/provider";
+import { discordProvider, handleDiscordMessage } from "../src/provider";
 import { Service } from "../src/seam";
 import { Store } from "../src/store";
 
@@ -83,11 +83,11 @@ function road(): DiscordRoad {
 }
 
 async function numberOf(userId: string): Promise<number> {
-  return store.providerNumbers().providerSenderId(discordKey, userId);
+  return store.providerNumbers().providerSenderId(userId);
 }
 
 async function roomOf(channelId: string): Promise<number> {
-  return store.providerNumbers().providerChatId(discordKey, channelId, "");
+  return store.providerNumbers().providerChatId(channelId);
 }
 
 beforeAll(() => {

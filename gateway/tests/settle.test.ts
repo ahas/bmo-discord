@@ -7,7 +7,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { discordKey } from "../src/provider";
 import { Store } from "../src/store";
 
 const data = mkdtempSync(join(tmpdir(), "discord-settle-"));
@@ -27,12 +26,12 @@ test("the channel is written down as the person's private room, once however oft
 
   const store = new Store(data, async () => {});
   try {
-    const chatId = await store.providerNumbers().providerChatId(discordKey, "620", "");
-    const senderId = await store.providerNumbers().providerSenderId(discordKey, "3013");
+    const chatId = await store.providerNumbers().providerChatId("620");
+    const senderId = await store.providerNumbers().providerSenderId("3013");
 
     expect(first).toEqual({ code: 0, out: `settle: room ${chatId} is person ${senderId}'s private room`, err: "" });
     expect(second).toEqual(first);
-    expect(await store.chats().privateRoomsOf(discordKey, senderId)).toEqual([chatId]);
+    expect(await store.chats().privateRoomsOf(senderId)).toEqual([chatId]);
   } finally {
     store.close();
   }

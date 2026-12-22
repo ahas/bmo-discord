@@ -34,8 +34,7 @@ import type { DiscordSocket } from "./gateway";
 import type { HeldPresence } from "./presence";
 import type { ChatSendRequest, ChatSent, ChatVoice, Heard, PersonInRooms, ProviderRoom } from "./chat";
 
-// The name this provider is known by: written onto every message it hands over, and the provider whose
-// rooms, people and messages the store numbers.
+// The name this provider is known by: written onto every message it hands over.
 export const discordKey = "discord";
 
 // The kinds of send the provider performs, as its declaration carries them.
@@ -45,7 +44,7 @@ const can = new Set(discordPolicy.can);
 const personMark = discordPolicy.people.mark;
 
 async function roomOf(chatId: number): Promise<string | null> {
-  return await chatMachine()?.archive.providerNumbers().providerRoom(discordKey, chatId) ?? null;
+  return await chatMachine()?.archive.providerNumbers().providerRoom(chatId) ?? null;
 }
 
 // The native id a person's own one-to-one is numbered under: the policy's mark, the account, a colon, then the
@@ -98,24 +97,16 @@ function agentAccountId(discord: DiscordConfig): string | null {
   return accountIdFromToken(discord.token);
 }
 
-// The voice a room is answered by, as the store wrote it down. Only the bot account's voice answers a room;
-// any other voice the store holds, `own-account` among them, counts as none.
-async function roomVoice(archive: Store, chatId: number): Promise<DiscordAccount["voice"] | null> {
-  const voice = await archive.chats().roomVoice(discordKey, chatId);
-
-  return voice === "bot-account" ? voice : null;
-}
-
 // The one person a room of the bot account is a one-to-one with: the recipient the store wrote down for a DM,
 // whoever the person.
 async function privateToOf(archive: Store, chatId: number): Promise<number | null> {
-  return await archive.chats().privateRoomPerson(discordKey, chatId);
+  return await archive.chats().privateRoomPerson(chatId);
 }
 
 // The voice a message a person's own account wrote went out in, where the road sent it: the mark the service
 // leaves at the gateway with the call's answer (docs/people.md, 「What comes back down the socket」).
 async function personSendOf(archive: Store, chatId: number, message: DiscordMessage): Promise<ChatVoice | null> {
-  const voice = await archive.messages().personSendVoice(discordKey, chatId, message.messageId);
+  const voice = await archive.messages().personSendVoice(chatId, message.messageId);
 
   return voice === "human-reader" || voice === "human-avatar" ? voice : null;
 }
@@ -124,7 +115,7 @@ async function personSendOf(archive: Store, chatId: number, message: DiscordMess
 async function identityIn(archive: Store, discord: DiscordConfig): Promise<number | null> {
   const id = agentAccountId(discord);
 
-  return id === null ? null : await archive.providerNumbers().providerSenderId(discordKey, id);
+  return id === null ? null : await archive.providerNumbers().providerSenderId(id);
 }
 
 // The channels this run has asked the platform about, so a group DM is asked once and not at every
@@ -145,9 +136,9 @@ async function learnDirect(road: DiscordRoad, chatId: number, channelId: string)
     const recipient = await directRecipient(road.account, channelId);
 
     if (recipient !== null) {
-      const person = await road.archive.providerNumbers().providerSenderId(discordKey, recipient);
+      const person = await road.archive.providerNumbers().providerSenderId(recipient);
 
-      await road.archive.chats().setPrivateRoom(discordKey, chatId, person);
+      await road.archive.chats().setPrivateRoom(chatId, person);
     }
   } catch (error) {
     askedChannels.delete(channelId);
@@ -175,23 +166,21 @@ async function hand(archive: Store, service: Service, kept: KeptMessage): Promis
 // - A message delivered again after a reconnect is one snowflake and one number, and it is handed on once.
 export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMessage): Promise<void> {
   const { archive, discord, service, account } = road;
-  const chatId = await archive.providerNumbers().providerChatId(discordKey, message.channelId, "");
+  const chatId = await archive.providerNumbers().providerChatId(message.channelId);
 
   // A message taken back leaves the record as it was: the record is what was said.
   if (message.kind === "deleted") {
     return;
   }
 
-  await archive.chats().setRoomVoice(discordKey, chatId, account.voice);
-
   if (message.guildId !== null) {
-    await archive.chats().setRoomGuild(discordKey, chatId, message.guildId);
+    await archive.chats().setRoomGuild(chatId, message.guildId);
   }
 
   // An account the person road speaks through: its line is this provider's own where the road marked it or it
   // begins with a learnt mark, and otherwise that person's own words, filed under their number like any other
   // member's.
-  const fromPerson = message.authorId !== "" && await archive.chats().personAccount(discordKey, message.authorId);
+  const fromPerson = message.authorId !== "" && await archive.chats().personAccount(message.authorId);
   // The voice this line went out in through an account this provider sends through, where it did.
   const sentVoice: ChatVoice | null = fromPerson ? await personSendOf(archive, chatId, message) : null;
 
@@ -203,23 +192,23 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
     && (sentVoice === "human-avatar" || (fromPerson && archive.avatarMarks().leading(message.text) !== null));
 
   if (avatarLine && sentVoice === null) {
-    await archive.messages().markPersonSend(discordKey, chatId, message.messageId, "human-avatar");
+    await archive.messages().markPersonSend(chatId, message.messageId, "human-avatar");
   }
 
   const own = (message.authorId !== "" && message.authorId === agentAccountId(discord))
     || sentVoice !== null
     || avatarLine;
-  const writerId = await archive.providerNumbers().providerSenderId(discordKey, message.authorId);
+  const writerId = await archive.providerNumbers().providerSenderId(message.authorId);
 
   // Whoever writes in a room is one its members are asked after (docs/discord.md, 「The members of a room」).
   if (message.authorId !== "" && writerId !== null) {
-    await archive.chats().markWriter(discordKey, chatId, writerId);
+    await archive.chats().markWriter(chatId, writerId);
   }
 
   const origin = message.kind === "edited" ? "edit" : "live";
   let kept: KeptMessage = {
     chatId,
-    messageId: await archive.messages().assignMessageId(discordKey, chatId, message.messageId),
+    messageId: await archive.messages().assignMessageId(chatId, message.messageId),
     message: {
       origin,
       senderId: avatarLine ? identity : writerId,
@@ -228,7 +217,7 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
       text: wordsOf(message),
       replyToMessageId: message.replyToId === null
         ? null
-        : await archive.messages().messageIdOf(discordKey, chatId, message.replyToId),
+        : await archive.messages().messageIdOf(chatId, message.replyToId),
       via: discordKey,
       album: null,
       mode: avatarLine ? "human-avatar" : sentVoice ?? account.voice,
@@ -292,13 +281,13 @@ export async function handleTyping(road: DiscordRoad, typing: DiscordTyping): Pr
     return;
   }
 
-  const chatId = await archive.providerNumbers().knownChatId(discordKey, typing.channelId);
+  const chatId = await archive.providerNumbers().knownChatId(typing.channelId);
 
   if (chatId === null) {
     return;
   }
 
-  const personId = await archive.providerNumbers().providerSenderId(discordKey, typing.userId);
+  const personId = await archive.providerNumbers().providerSenderId(typing.userId);
 
   if (personId === null) {
     return;
@@ -319,16 +308,16 @@ export async function presenceInRooms(road: DiscordRoad, people: HeldPresence[])
       continue;
     }
 
-    const guildRooms = (await Promise.all(person.guildIds.map((guildId) => archive.chats().guildRooms(discordKey, guildId)))).flat();
+    const guildRooms = (await Promise.all(person.guildIds.map((guildId) => archive.chats().guildRooms(guildId)))).flat();
     const personId = guildRooms.length === 0
-      ? await archive.providerNumbers().knownSenderId(discordKey, person.userId)
-      : await archive.providerNumbers().providerSenderId(discordKey, person.userId);
+      ? await archive.providerNumbers().knownSenderId(person.userId)
+      : await archive.providerNumbers().providerSenderId(person.userId);
 
     if (personId === null) {
       continue;
     }
 
-    const roomIds = [...new Set([...guildRooms, ...await archive.chats().privateRoomsOf(discordKey, personId)])];
+    const roomIds = [...new Set([...guildRooms, ...await archive.chats().privateRoomsOf(personId)])];
 
     if (roomIds.length > 0) {
       told.push({ personId, state: person.state, lastSeenAt: null, roomIds });
@@ -494,9 +483,9 @@ async function botReads(channelId: string, guildId: string | null): Promise<bool
 // What a guild channel read through a person's account alone is: no socket of this provider stands in it, so it
 // has no identity, and only a person's own voices speak in it.
 async function personChannelRoomOf(archive: Store, chatId: number, channelId: string): Promise<ProviderRoom | null> {
-  const marked = await archive.chats().personChannelRoom(discordKey, chatId);
+  const marked = await archive.chats().personChannelRoom(chatId);
 
-  if (marked === null || await botReads(channelId, await archive.chats().roomGuild(discordKey, chatId))) {
+  if (marked === null || await botReads(channelId, await archive.chats().roomGuild(chatId))) {
     return null;
   }
 
@@ -521,23 +510,23 @@ async function personGuildHeard(
 ): Promise<{ handed: boolean }> {
   const { line } = request;
   const title = line.title ?? "";
-  const chatId = await archive.providerNumbers().providerChatId(discordKey, message.channelId, title);
+  const chatId = await archive.providerNumbers().providerChatId(message.channelId);
 
   if (await botReads(message.channelId, message.guildId)) {
     return { handed: false };
   }
 
   if (message.guildId !== null) {
-    await archive.chats().setRoomGuild(discordKey, chatId, message.guildId);
+    await archive.chats().setRoomGuild(chatId, message.guildId);
   }
 
-  await archive.chats().setPersonChannelRoom(discordKey, chatId, title);
+  await archive.chats().setPersonChannelRoom(chatId, title);
 
   if (line.account !== "") {
-    await archive.chats().markPersonAccount(discordKey, line.account);
+    await archive.chats().markPersonAccount(line.account);
   }
 
-  const identity = line.account === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, line.account);
+  const identity = line.account === "" ? null : await archive.providerNumbers().providerSenderId(line.account);
 
   return await handPersonLine(archive, service, request, message, chatId, { identity, privateTo: null });
 }
@@ -555,10 +544,10 @@ async function handPersonLine(
   const { line } = request;
   const fromAccount = message.authorId !== "" && message.authorId === line.account;
   const sentVoice = fromAccount ? await personSendOf(archive, chatId, message) : null;
-  const writerId = message.authorId === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, message.authorId);
+  const writerId = message.authorId === "" ? null : await archive.providerNumbers().providerSenderId(message.authorId);
   const kept: KeptMessage = {
     chatId,
-    messageId: await archive.messages().assignMessageId(discordKey, chatId, message.messageId),
+    messageId: await archive.messages().assignMessageId(chatId, message.messageId),
     message: {
       origin: message.kind === "edited" ? "edit" : "live",
       senderId: writerId,
@@ -567,7 +556,7 @@ async function handPersonLine(
       text: wordsOf(message),
       replyToMessageId: message.replyToId === null
         ? null
-        : await archive.messages().messageIdOf(discordKey, chatId, message.replyToId),
+        : await archive.messages().messageIdOf(chatId, message.replyToId),
       via: discordKey,
       album: null,
       mode: sentVoice ?? "human-reader",
@@ -745,7 +734,7 @@ export const discordProvider: DiscordProvider = {
     const { archive } = machine;
     // A person's own one-to-one: the bot account is not in the channel, so the room has no identity there and
     // the bot's voice says nothing in it (docs/people.md, 「Numbers」).
-    const person = await archive.chats().personRoom(discordKey, chatId);
+    const person = await archive.chats().personRoom(chatId);
 
     if (person !== null) {
       return {
@@ -788,7 +777,7 @@ export const discordProvider: DiscordProvider = {
     const machine = chatMachine();
     const held = messageId === null || machine === null
       ? null
-      : await machine.archive.messages().nativeMessageId(discordKey, chatId, messageId);
+      : await machine.archive.messages().nativeMessageId(chatId, messageId);
     const person = personPartsOf(native);
 
     return person === null
@@ -810,12 +799,12 @@ export const discordProvider: DiscordProvider = {
 
     for (const user of users) {
       if (!pairs.has(user)) {
-        pairs.set(user, await archive.providerNumbers().providerSenderId(discordKey, user));
+        pairs.set(user, await archive.providerNumbers().providerSenderId(user));
       }
     }
 
     for (const number of numbers) {
-      const user = await archive.providerNumbers().personNative(discordKey, number);
+      const user = await archive.providerNumbers().personNative(number);
 
       if (user !== null && !pairs.has(user)) {
         pairs.set(user, number);
@@ -842,13 +831,13 @@ export const discordProvider: DiscordProvider = {
 
     for (const room of rooms) {
       if (room.guild !== null) {
-        const roomId = await archive.providerNumbers().providerChatId(discordKey, room.channel, room.title);
+        const roomId = await archive.providerNumbers().providerChatId(room.channel);
         const reads = await botReads(room.channel, room.guild);
 
-        await archive.chats().setRoomGuild(discordKey, roomId, room.guild);
+        await archive.chats().setRoomGuild(roomId, room.guild);
 
         if (!reads) {
-          await archive.chats().setPersonChannelRoom(discordKey, roomId, room.title);
+          await archive.chats().setPersonChannelRoom(roomId, room.title);
         }
 
         held.push({ channel: room.channel, roomId, privateTo: null, botReads: reads });
@@ -856,10 +845,10 @@ export const discordProvider: DiscordProvider = {
       }
 
       // A one-to-one names the person it is with; a group conversation names nobody and is private to nobody.
-      const privateTo = room.user === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, room.user);
-      const roomId = await archive.providerNumbers().providerChatId(discordKey, personNativeId(spoken, room.channel), room.title);
+      const privateTo = room.user === "" ? null : await archive.providerNumbers().providerSenderId(room.user);
+      const roomId = await archive.providerNumbers().providerChatId(personNativeId(spoken, room.channel));
 
-      await archive.chats().setPersonRoom(discordKey, roomId, spoken, privateTo, room.title);
+      await archive.chats().setPersonRoom(roomId, spoken, privateTo, room.title);
       held.push({ channel: room.channel, roomId, privateTo, botReads: false });
     }
 
@@ -901,16 +890,16 @@ export const discordProvider: DiscordProvider = {
 
     const otherId = line.title === null && typeof other?.id === "string" ? other.id : null;
     const title = line.title ?? userName(other);
-    const privateTo = otherId === null ? null : await archive.providerNumbers().providerSenderId(discordKey, otherId);
-    const chatId = await archive.providerNumbers().providerChatId(discordKey, personNativeId(spoken, message.channelId), title);
+    const privateTo = otherId === null ? null : await archive.providerNumbers().providerSenderId(otherId);
+    const chatId = await archive.providerNumbers().providerChatId(personNativeId(spoken, message.channelId));
 
-    await archive.chats().setPersonRoom(discordKey, chatId, spoken, privateTo, title);
+    await archive.chats().setPersonRoom(chatId, spoken, privateTo, title);
 
     if (line.account !== "") {
-      await archive.chats().markPersonAccount(discordKey, line.account);
+      await archive.chats().markPersonAccount(line.account);
     }
 
-    const identity = line.account === "" ? null : await archive.providerNumbers().providerSenderId(discordKey, line.account);
+    const identity = line.account === "" ? null : await archive.providerNumbers().providerSenderId(line.account);
 
     return await handPersonLine(archive, service, request, message, chatId, { identity, privateTo });
   },
@@ -932,16 +921,16 @@ export const discordProvider: DiscordProvider = {
     }
 
     if (request.account !== "") {
-      await archive.chats().markPersonAccount(discordKey, request.account);
+      await archive.chats().markPersonAccount(request.account);
     }
 
     if (request.message === null) {
       return { messageId: null };
     }
 
-    const messageId = await archive.messages().assignMessageId(discordKey, request.roomId, request.message);
+    const messageId = await archive.messages().assignMessageId(request.roomId, request.message);
 
-    await archive.messages().markPersonSend(discordKey, request.roomId, request.message, request.voice);
+    await archive.messages().markPersonSend(request.roomId, request.message, request.voice);
 
     return { messageId };
   },
@@ -957,7 +946,7 @@ export const discordProvider: DiscordProvider = {
       return null;
     }
 
-    const rooms = await machine.archive.chats().privateRoomsOf(discordKey, person);
+    const rooms = await machine.archive.chats().privateRoomsOf(person);
 
     return rooms.length === 0 ? null : Math.max(...rooms);
   },
@@ -981,7 +970,7 @@ export const discordProvider: DiscordProvider = {
     }
 
     const { archive } = machine;
-    const channelId = await archive.providerNumbers().providerRoom(discordKey, request.roomId);
+    const channelId = await archive.providerNumbers().providerRoom(request.roomId);
 
     if (channelId === null) {
       throw platformRefusal(`There is no room ${request.roomId}.`);
@@ -989,7 +978,7 @@ export const discordProvider: DiscordProvider = {
 
     // A person's own one-to-one: no socket of this provider stands in that channel, so no send this gateway
     // performs goes into it, whoever the voice it names (docs/people.md, 「Numbers」).
-    if (await archive.chats().personRoom(discordKey, request.roomId) !== null) {
+    if (await archive.chats().personRoom(request.roomId) !== null) {
       throw platformRefusal(`Room ${request.roomId} is a person's own one-to-one, which that person's own account speaks in alone.`);
     }
 
@@ -998,10 +987,10 @@ export const discordProvider: DiscordProvider = {
       throw platformRefusal(`Room ${request.roomId} is a channel the bot account is not in, which people's own accounts speak in alone.`);
     }
 
-    // The voice this send speaks with — the one it names, else the room's, else the bot's — and the account
+    // The voice this send speaks with — the one it names, else the bot's — and the account
     // that voice is: the bot account alone. A person's own account speaks through the service on their node, and
     // an account made for the agent is never held.
-    const voice = request.mode ?? await roomVoice(archive, request.roomId) ?? "bot-account";
+    const voice = request.mode ?? "bot-account";
     const account = accountFor(discord, voice);
 
     if (account === null) {
@@ -1011,7 +1000,7 @@ export const discordProvider: DiscordProvider = {
     // Every kind that points at a message points at one of the store's numbers, and what goes out has to
     // name the platform's own.
     const nativeOf = async (messageId: number): Promise<string | null> =>
-      archive.messages().nativeMessageId(discordKey, request.roomId, messageId);
+      archive.messages().nativeMessageId(request.roomId, messageId);
 
     if (request.kind === "typing") {
       if (request.fields.on) {
@@ -1051,7 +1040,7 @@ export const discordProvider: DiscordProvider = {
 
     // The number the store gives the message that went out. The same message comes back down the
     // gateway a moment later and is kept there, under this same number.
-    const messageId = await archive.messages().assignMessageId(discordKey, request.roomId, sent.id);
+    const messageId = await archive.messages().assignMessageId(request.roomId, sent.id);
 
     return { messageId, missed: [] };
   },

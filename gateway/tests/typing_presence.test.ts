@@ -95,8 +95,8 @@ beforeAll(async () => {
     BMO_DISCORD_CLIENT_NAME: "tester-client",
   });
   holdChatMachine({ archive: store });
-  chatId = await store.providerNumbers().providerChatId(discordKey, channelId, "");
-  await store.chats().setRoomGuild(discordKey, chatId, guildId);
+  chatId = await store.providerNumbers().providerChatId(channelId);
+  await store.chats().setRoomGuild(chatId, guildId);
 });
 
 beforeEach(() => {
@@ -116,7 +116,7 @@ test("a typing start is told as a ten-second mark in a numbered room, never of t
   await handleTyping(road(), { channelId, guildId, userId: botId });
   await handleTyping(road(), { channelId, guildId, userId: "3003" });
 
-  const personId = await store.providerNumbers().knownSenderId(discordKey, "3003");
+  const personId = await store.providerNumbers().knownSenderId("3003");
 
   expect(marks).toEqual([{ via: discordKey, roomId: chatId, personId: personId ?? -1, on: true, lastsMs: 10_000 }]);
 });
@@ -186,7 +186,7 @@ test("each person is told beside the rooms they stand in, and the bot account an
   ]);
 
   expect(told).toEqual([
-    { personId: await store.providerNumbers().knownSenderId(discordKey, "4004") ?? -1, state: "away", lastSeenAt: null, roomIds: [chatId] },
+    { personId: await store.providerNumbers().knownSenderId("4004") ?? -1, state: "away", lastSeenAt: null, roomIds: [chatId] },
   ]);
-  expect(await store.providerNumbers().knownSenderId(discordKey, "5005")).toBeNull();
+  expect(await store.providerNumbers().knownSenderId("5005")).toBeNull();
 });

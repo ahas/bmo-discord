@@ -7,8 +7,6 @@
 import { parseArgs } from "node:util";
 import { Store } from "./store";
 
-const discordKey = "discord";
-
 const { values } = parseArgs({
   args: Bun.argv.slice(2),
   options: {
@@ -29,12 +27,12 @@ if (data === undefined || channel === undefined || person === undefined) {
 const store = new Store(data, async () => {});
 
 try {
-  const chatId = await store.providerNumbers().providerChatId(discordKey, channel, "");
-  const senderId = await store.providerNumbers().providerSenderId(discordKey, person);
+  const chatId = await store.providerNumbers().providerChatId(channel);
+  const senderId = await store.providerNumbers().providerSenderId(person);
 
-  await store.chats().setPrivateRoom(discordKey, chatId, senderId);
+  await store.chats().setPrivateRoom(chatId, senderId);
 
-  const held = await store.chats().privateRoomsOf(discordKey, senderId);
+  const held = await store.chats().privateRoomsOf(senderId);
 
   if (!held.includes(chatId)) {
     console.error(`settle: room ${chatId} did not read back as person ${senderId}'s private room`);

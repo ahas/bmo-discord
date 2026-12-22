@@ -7,7 +7,6 @@
 import { DiscordAnswered, channelOf, currentUserNamed, guildMember } from "./api";
 import { accountIdFromToken, botAccount, botTokenMissing, discordConfig } from "./config";
 import { chatMachine } from "./machine";
-import { discordKey } from "./provider";
 import { discordWords } from "./settings";
 
 import type { DiscordCall, DiscordUser } from "./api";
@@ -25,7 +24,7 @@ function nameOf(user: DiscordUser, nick: string | null): string {
 // A person as a member, under the number the store holds them by; none is given only to list them.
 async function memberOf(archive: Store, user: DiscordUser, nick: string | null): Promise<ChatMember> {
   return {
-    person: await archive.providerNumbers().knownSenderId(discordKey, user.id),
+    person: await archive.providerNumbers().knownSenderId(user.id),
     name: nameOf(user, nick),
     statusMessage: null,
   };
@@ -40,7 +39,7 @@ async function guildMembers(
   guildId: string,
   botId: string | null,
 ): Promise<ChatMember[]> {
-  const writers = await archive.chats().roomWriters(discordKey, chatId);
+  const writers = await archive.chats().roomWriters(chatId);
   const asked = [...new Set([...(botId === null ? [] : [botId]), ...writers])];
   const members: ChatMember[] = [];
 
@@ -67,7 +66,7 @@ export async function roomMembers(chatId: number): Promise<RoomMembers> {
   }
 
   const { archive } = machine;
-  const channelId = await archive.providerNumbers().providerRoom(discordKey, chatId);
+  const channelId = await archive.providerNumbers().providerRoom(chatId);
 
   if (channelId === null) {
     return { unheld: `Nothing is known of room ${chatId}.` };
