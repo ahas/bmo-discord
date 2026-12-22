@@ -400,7 +400,7 @@ impl PersonRoad {
         &[("account", &account), ("why", &why.kind().to_string())],
       )
     })?;
-    let field = |name: &str| env_file_value(&text, name).filter(|value| !value.is_empty());
+    let field = |name: &str| env_file_value(&text, name);
     let sign_in = SignIn {
       login: field(&POLICY.people.login_field),
       password: field(&POLICY.people.password_field),

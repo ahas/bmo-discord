@@ -4,29 +4,25 @@
 //! messages.
 
 use bmo_chat::{
-  ChatContact, ChatContactKind, ChatDialect, ChatFailure, ChatMessengerAccount, ChatProvider, ChatRefusal,
-  ChatSend, ChatSendRequest, ChatSendResult, ChatSent, ChatStart, ChatStartRequest, ChatStartResult,
-  ChatVoice, ProviderRoom,
+  ChatContact, ChatContactKind, ChatDialect, ChatFailure, ChatMessengerAccount, ChatProvider, ChatSend,
+  ChatSendRequest, ChatSendResult, ChatSent, ChatStart, ChatStartRequest, ChatStartResult, ChatVoice,
+  ProviderRoom,
 };
 
-use super::DiscordProvider;
 use super::person_files::Gathered;
+use super::{DiscordProvider, voice_name};
 use crate::people::{PeopleAsk, PersonRoomAsk, PersonRoomsAsk, PersonSend, RoomChannel};
 use crate::person_call::{Attached, Done, PersonAct, PersonAnswer};
 use crate::person_road::{Laying, PersonRoad, sha256};
 use crate::policy::{POLICY, WORDS, fill};
 
 impl DiscordProvider {
-  fn person_refusal(&self, detail: impl Into<String>) -> ChatRefusal {
-    ChatRefusal::Platform {
-      label: self.label().to_owned(),
-      detail: detail.into(),
-    }
-  }
+  /// The road and the account a call goes through, or why there is none.
+  fn road_for(&self, account: Option<i64>) -> Result<(&PersonRoad, i64), String> {
+    let road = self.people.as_deref().ok_or_else(|| POLICY.people.person_road.clone())?;
+    let account = account.ok_or_else(|| POLICY.people.person_node.clone())?;
 
-  /// The road, where the deployment stood one up.
-  fn road_ref(&self) -> Option<&PersonRoad> {
-    self.people.as_deref()
+    Ok((road, account))
   }
 
   /// The mark of an agent's prefix: the prefix with its trailing whitespace trimmed.
@@ -72,14 +68,14 @@ impl DiscordProvider {
         (caption.as_deref().unwrap_or_default(), None)
       }
       ChatSend::Document { .. } => ("", None),
-      _ => return Ok(ChatSendResult::Refused(self.person_refusal(POLICY.people.person_verb.clone()))),
+      _ => return Ok(ChatSendResult::Refused(self.platform_refusal(POLICY.people.person_verb.clone()))),
     };
     let voice = match request.mode {
       Some(voice @ (ChatVoice::HumanReader | ChatVoice::HumanAvatar)) => voice,
       _ => {
-        return Ok(ChatSendResult::Refused(self.person_refusal(format!(
+        return Ok(ChatSendResult::Refused(self.platform_refusal(format!(
           "A person's own Discord account sends in a person's own voice, not in {}.",
-          request.mode.map_or_else(|| "the room's own voice".to_owned(), wire_name)
+          request.mode.map_or_else(|| "the room's own voice".to_owned(), voice_name)
         ))));
       }
     };
@@ -88,18 +84,16 @@ impl DiscordProvider {
         Some(prefix) => Some(prefix.to_owned()),
         None => {
           return Ok(ChatSendResult::Refused(
-            self.person_refusal("A human-avatar send needs a prefix, and this send names none."),
+            self.platform_refusal("A human-avatar send needs a prefix, and this send names none."),
           ));
         }
       }
     } else {
       None
     };
-    let Some(road) = self.road_ref() else {
-      return Ok(ChatSendResult::Refused(self.person_refusal(POLICY.people.person_road.clone())));
-    };
-    let Some(account) = request.account_id else {
-      return Ok(ChatSendResult::Refused(self.person_refusal(POLICY.people.person_node.clone())));
+    let (road, account) = match self.road_for(request.account_id) {
+      Ok(through) => through,
+      Err(reason) => return Ok(ChatSendResult::Refused(self.platform_refusal(reason))),
     };
     let RoomChannel {
       channel_id,
@@ -112,14 +106,14 @@ impl DiscordProvider {
 
     if person_account.is_some_and(|held| held != account) {
       return Ok(ChatSendResult::Refused(
-        self.person_refusal(fill(&POLICY.people.person_room, &[("room", &request.room_id.to_string())])),
+        self.platform_refusal(fill(&POLICY.people.person_room, &[("room", &request.room_id.to_string())])),
       ));
     }
 
     if let Some(named) = request.reply_to_message_id
       && message_id.is_none()
     {
-      return Ok(ChatSendResult::Refused(self.person_refusal(format!("There is no message {named}."))));
+      return Ok(ChatSendResult::Refused(self.platform_refusal(format!("There is no message {named}."))));
     }
 
     // The size each file takes is judged before anything is laid on the node, by the judge the deployment's
@@ -168,7 +162,7 @@ impl DiscordProvider {
       // A refusal the person settles and a failure of this one time both go back as the call's own answer:
       // nothing is retried, and the words say which it was (docs/people.md, 「The credential」).
       PersonAnswer::Refused { reason } | PersonAnswer::Failed { reason } => {
-        return Ok(ChatSendResult::Refused(self.person_refusal(reason)));
+        return Ok(ChatSendResult::Refused(self.platform_refusal(reason)));
       }
     };
 
@@ -199,12 +193,7 @@ impl DiscordProvider {
     account: Option<i64>,
     messenger: &ChatMessengerAccount,
   ) -> Result<Vec<ChatContact>, ChatFailure> {
-    let Some(road) = self.road_ref() else {
-      return Err(POLICY.people.person_road.clone().into());
-    };
-    let Some(account) = account else {
-      return Err(POLICY.people.person_node.clone().into());
-    };
+    let (road, account) = self.road_for(account)?;
     let people = match road.call(account, messenger, PersonAct::Contacts).await {
       PersonAnswer::Done {
         done: Done::Contacts { people },
@@ -273,12 +262,7 @@ impl DiscordProvider {
     account: Option<i64>,
     messenger: &ChatMessengerAccount,
   ) -> Result<Vec<ProviderRoom>, ChatFailure> {
-    let Some(road) = self.road_ref() else {
-      return Err(POLICY.people.person_road.clone().into());
-    };
-    let Some(account) = account else {
-      return Err(POLICY.people.person_node.clone().into());
-    };
+    let (road, account) = self.road_for(account)?;
     let rooms = match road.call(account, messenger, PersonAct::Rooms).await {
       PersonAnswer::Done {
         done: Done::Rooms { rooms },
@@ -351,13 +335,11 @@ impl DiscordProvider {
     messenger: &ChatMessengerAccount,
   ) -> Result<ChatStartResult, ChatFailure> {
     let ChatStart::OneToOne { contact_id } = request.start else {
-      return Ok(ChatStartResult::Refused(self.person_refusal(POLICY.people.person_verb.clone())));
+      return Ok(ChatStartResult::Refused(self.platform_refusal(POLICY.people.person_verb.clone())));
     };
-    let Some(road) = self.road_ref() else {
-      return Ok(ChatStartResult::Refused(self.person_refusal(POLICY.people.person_road.clone())));
-    };
-    let Some(account) = request.account_id else {
-      return Ok(ChatStartResult::Refused(self.person_refusal(POLICY.people.person_node.clone())));
+    let (road, account) = match self.road_for(request.account_id) {
+      Ok(through) => through,
+      Err(reason) => return Ok(ChatStartResult::Refused(self.platform_refusal(reason))),
     };
     let held = self
       .gateway
@@ -383,7 +365,9 @@ impl DiscordProvider {
         },
       } => (channel, recipient, name),
       PersonAnswer::Done { done } => return Err(format!("a start was answered {done:?}").into()),
-      PersonAnswer::Refused { reason } => return Ok(ChatStartResult::Refused(self.person_refusal(reason))),
+      PersonAnswer::Refused { reason } => {
+        return Ok(ChatStartResult::Refused(self.platform_refusal(reason)));
+      }
       PersonAnswer::Failed { reason } => return Err(reason.into()),
     };
     let (channel, recipient, name) = opened;
@@ -421,21 +405,4 @@ fn named(given: Option<&str>) -> String {
   given
     .filter(|said| !said.trim().is_empty())
     .map_or_else(|| WORDS.unknown_sender.clone(), str::to_owned)
-}
-
-/// A voice by its name on the wire, as the store keeps the voice a message went out in.
-fn voice_name(voice: ChatVoice) -> String {
-  if voice == ChatVoice::HumanAvatar {
-    return "human-avatar".to_owned();
-  }
-
-  "human-reader".to_owned()
-}
-
-/// A voice by the name a person reads it by, for a refusal that names the one a call asked for.
-fn wire_name(voice: ChatVoice) -> String {
-  serde_json::to_value(voice)
-    .ok()
-    .and_then(|name| name.as_str().map(str::to_owned))
-    .unwrap_or_else(|| format!("{voice:?}"))
 }

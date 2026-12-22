@@ -15,10 +15,9 @@ use crate::people::PersonHeard;
 use crate::person_call::{Done, PersonAnswer};
 use crate::person_road::PersonRoad;
 use crate::policy::POLICY;
+use crate::provider::KEY;
 use crate::seam::Gateway;
 
-/// The receiving side's name for this provider's accounts.
-const VIA: &str = "discord";
 /// The accounts one page of the receiving side's listing asks for.
 const PAGE: u32 = 100;
 
@@ -137,7 +136,7 @@ async fn accounts(receiver: &dyn ChatReceiver) -> Result<HashMap<i64, Wanted>, b
   loop {
     let page = receiver
       .accounts(AccountsQuery {
-        via: VIA.to_owned(),
+        via: KEY.to_owned(),
         after,
         limit: Some(PAGE),
       })

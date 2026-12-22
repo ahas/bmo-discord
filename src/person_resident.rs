@@ -256,10 +256,6 @@ impl Resident {
           tokio::time::sleep(wait).await;
         }
       }
-
-      if self.state.connected {
-        pause = Duration::from_secs(POLICY.people.pump_retry_first_seconds);
-      }
     }
   }
 

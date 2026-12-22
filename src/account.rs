@@ -14,9 +14,6 @@ use serde_json::{Value, json};
 
 use crate::config::AccountSettings;
 
-/// The namespace this unit's objects and its key stand in.
-pub const NAMESPACE: &str = "discord";
-
 /// The object every provider route is one of: a read asks `viewer` on it, any other call `editor`.
 pub const PROVIDER_OBJECT: &str = "discord/chat:provider";
 

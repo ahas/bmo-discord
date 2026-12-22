@@ -48,18 +48,15 @@ pub(super) enum Gathered {
 impl DiscordProvider {
   /// The refusal of a file past the dialect's file limit, naming its kind, its name and its size.
   pub(super) fn too_large(&self, kind: &str, name: &str, size: &str) -> ChatRefusal {
-    ChatRefusal::Platform {
-      label: self.label().to_owned(),
-      detail: fill(
-        &POLICY.dialect.too_large,
-        &[
-          ("kind", kind),
-          ("name", name),
-          ("size", size),
-          ("limit", &POLICY.dialect.file_bytes.to_string()),
-        ],
-      ),
-    }
+    self.platform_refusal(fill(
+      &POLICY.dialect.too_large,
+      &[
+        ("kind", kind),
+        ("name", name),
+        ("size", size),
+        ("limit", &POLICY.dialect.file_bytes.to_string()),
+      ],
+    ))
   }
 
   /// The files of a send a person's account carries: none for words, a picture fetched from its address, an
@@ -71,17 +68,11 @@ impl DiscordProvider {
           files: vec![picture],
           missed: Vec::new(),
         },
-        Err(MissedPictureReason::Platform { detail }) => Gathered::Refused(ChatRefusal::Platform {
-          label: self.label().to_owned(),
-          detail,
-        }),
-        Err(reason) => Gathered::Refused(ChatRefusal::Platform {
-          label: self.label().to_owned(),
-          detail: fill(
-            &POLICY.people.picture_unfetched,
-            &[("address", image_url), ("why", &reason.to_string())],
-          ),
-        }),
+        Err(MissedPictureReason::Platform { detail }) => Gathered::Refused(self.platform_refusal(detail)),
+        Err(reason) => Gathered::Refused(self.platform_refusal(fill(
+          &POLICY.people.picture_unfetched,
+          &[("address", image_url), ("why", &reason.to_string())],
+        ))),
       }),
       ChatSend::Album { items, .. } => self.album(items).await,
       ChatSend::Document { bytes, file_name } => {
@@ -116,13 +107,10 @@ impl DiscordProvider {
     // One message takes so many attachments and no more, so a longer album is refused before anything is
     // fetched.
     if items.len() as u64 > limit {
-      return Ok(Gathered::Refused(ChatRefusal::Platform {
-        label: self.label().to_owned(),
-        detail: fill(
-          &POLICY.dialect.too_many,
-          &[("count", &items.len().to_string()), ("limit", &limit.to_string())],
-        ),
-      }));
+      return Ok(Gathered::Refused(self.platform_refusal(fill(
+        &POLICY.dialect.too_many,
+        &[("count", &items.len().to_string()), ("limit", &limit.to_string())],
+      ))));
     }
 
     let mut files = Vec::new();

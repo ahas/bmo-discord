@@ -279,6 +279,13 @@ impl DiscordProvider {
     )
   }
 
+  fn platform_refusal(&self, detail: impl Into<String>) -> ChatRefusal {
+    ChatRefusal::Platform {
+      label: self.label().to_owned(),
+      detail: detail.into(),
+    }
+  }
+
   /// The refusal the service answers with, from the error shape the gateway answered with. A send this
   /// provider does not perform was refused before the gateway was asked, so a gateway answer here is the
   /// platform's own refusal; any other answer is a failure of the call, not a refusal.
@@ -422,8 +429,8 @@ impl ChatProvider for DiscordProvider {
     if self.attaches_people() { vec![ACCOUNT_WAY_NODE.to_owned()] } else { Vec::new() }
   }
 
-  /// What a person's own account is signed in with: the account's own token, which is the whole credential
-  /// Discord hands a client acting as that account (docs/people.md, 「The credential」).
+  /// What a person's own account is signed in with: their login account and password, and the code Discord last
+  /// asked for (docs/people.md, 「The credential」).
   fn sign_in(&self) -> Option<ChatSignIn> {
     if !self.attaches_people() {
       return None;
@@ -563,10 +570,7 @@ impl ChatProvider for DiscordProvider {
   async fn start_chat(&self, request: ChatStartRequest) -> Result<ChatStartResult, ChatFailure> {
     match request.messenger_account.as_ref() {
       Some(messenger) => self.start_as_person(&request, messenger).await,
-      None => Ok(ChatStartResult::Refused(ChatRefusal::Platform {
-        label: self.label().to_owned(),
-        detail: POLICY.own_start.clone(),
-      })),
+      None => Ok(ChatStartResult::Refused(self.platform_refusal(POLICY.own_start.clone()))),
     }
   }
 
@@ -626,10 +630,7 @@ impl ChatProvider for DiscordProvider {
     }
 
     if matches!(request.send, ChatSend::Album { .. }) {
-      return Ok(ChatSendResult::Refused(ChatRefusal::Platform {
-        label: self.label().to_owned(),
-        detail: POLICY.people.bot_album.clone(),
-      }));
+      return Ok(ChatSendResult::Refused(self.platform_refusal(POLICY.people.bot_album.clone())));
     }
 
     if let Some(refusal) = self.oversized(&request.send).await? {
@@ -667,7 +668,7 @@ async fn inline(send: ChatSend) -> Result<ChatSend, ChatFailure> {
   }
 }
 
-/// A voice by its name on the wire, as a person reading the health answer finds it in the declaration.
+/// A voice by its name on the wire, as the declaration, a refusal and the store's record of a send name it.
 fn voice_name(voice: ChatVoice) -> String {
   serde_json::to_value(voice)
     .ok()
