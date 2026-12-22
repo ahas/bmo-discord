@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { botAccount, discordConfig } from "../src/config";
+import { discordConfig } from "../src/config";
 import { holdChatMachine } from "../src/machine";
 import { discordProvider, handleDiscordMessage } from "../src/provider";
 import { Service } from "../src/seam";
@@ -61,7 +61,7 @@ const service = Bun.serve({
 });
 
 const folder = mkdtempSync(join(tmpdir(), "discord-private-room-"));
-const store = new Store(folder, async () => {});
+const store = new Store(folder);
 
 function config(): DiscordConfig {
   const read = discordConfig();
@@ -78,7 +78,6 @@ function road(): DiscordRoad {
     discord: config(),
     archive: store,
     service: new Service(`http://127.0.0.1:${service.port}`, "example-route-token"),
-    account: botAccount(config()),
   };
 }
 

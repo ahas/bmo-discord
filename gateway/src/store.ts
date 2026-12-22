@@ -23,9 +23,6 @@ export interface KeptMessage {
   message: HandedMessage;
 }
 
-// Hands one kept message to the receiver, through the service.
-export type HandOver = (kept: KeptMessage) => Promise<void>;
-
 // Where the ranges start: rooms count down from the range's last number and people up from its first, clear
 // of the ranges other providers declare (policy/discord.toml).
 const roomStart = discordPolicy.numbering.rooms.last;
@@ -99,8 +96,7 @@ export class Store {
   private readonly db: Database;
   private readonly marks: AvatarMarks;
 
-  // `handOver` is how a message the store keeps of its own accord reaches the receiver.
-  constructor(folder: string, private readonly handOver: HandOver) {
+  constructor(folder: string) {
     mkdirSync(folder, { recursive: true });
     this.db = new Database(join(folder, "discord.sqlite"), { create: true, strict: true });
     this.db.exec("PRAGMA journal_mode = WAL;");
@@ -254,23 +250,6 @@ export class Store {
           .get({ chatId, messageId }) as { native_id: string } | null;
 
         return row?.native_id ?? null;
-      },
-
-      // A message kept of the store's own accord — the agent's own words read back — handed over once, where
-      // it was not already. Returns whether it was handed over now.
-      insertMessageIfAbsent: async (kept: KeptMessage): Promise<boolean> => {
-        if (!markHandedOver(kept)) {
-          return false;
-        }
-
-        try {
-          await this.handOver(kept);
-        } catch (error) {
-          unmarkHandedOver(kept);
-          throw error;
-        }
-
-        return true;
       },
 
       // Marks a message as handed over as the provider hands it on; false where it already was, and

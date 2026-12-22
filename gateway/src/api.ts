@@ -14,15 +14,13 @@ function apiBase(): string {
 // Every call waits for Discord's answer, however long: no idle timer of Bun's cuts it, and the socket's TCP
 // keep-alive tells a Discord that has gone from one still answering.
 
-// The token a call carries, and whether it is the application's bot token, which goes under the `Bot`
-// scheme; a user token goes bare.
+// The application's bot token a call carries, under the `Bot` scheme.
 export interface DiscordCall {
   token: string;
-  bot: boolean;
 }
 
 export function authorization(api: DiscordCall): string {
-  return api.bot ? `Bot ${api.token}` : api.token;
+  return `Bot ${api.token}`;
 }
 
 // A call Discord answered with a failure: the status it answered with, and the code of Discord's own its body
@@ -106,6 +104,12 @@ function idOf(answer: Record<string, unknown> | null): string | null {
   return typeof answer?.id === "string" ? answer.id : null;
 }
 
+// The mark that makes a message an answer to another. `fail_if_not_exists: false` keeps it from being refused
+// whole because the message it points at has been taken down: it goes out loose instead.
+function replyMark(replyToId: string | null): { message_reference?: { message_id: string; fail_if_not_exists: false } } {
+  return replyToId === null ? {} : { message_reference: { message_id: replyToId, fail_if_not_exists: false } };
+}
+
 export async function sendMessage(
   api: DiscordCall,
   channelId: string,
@@ -114,9 +118,7 @@ export async function sendMessage(
 ): Promise<string | null> {
   return idOf(await call(api, "POST", `/channels/${channelId}/messages`, {
     content,
-    // `fail_if_not_exists: false` is what keeps an answer from being refused whole because the
-    // message it points at has been taken down: it goes out loose instead.
-    ...(replyToId === null ? {} : { message_reference: { message_id: replyToId, fail_if_not_exists: false } }),
+    ...replyMark(replyToId),
   }));
 }
 
@@ -141,7 +143,7 @@ export async function sendImage(
   return idOf(await call(api, "POST", `/channels/${channelId}/messages`, {
     ...(caption === undefined ? {} : { content: caption }),
     embeds: [{ image: { url: imageUrl } }],
-    ...(replyToId === null ? {} : { message_reference: { message_id: replyToId, fail_if_not_exists: false } }),
+    ...replyMark(replyToId),
   }));
 }
 
@@ -158,7 +160,7 @@ export async function sendFile(
 
   form.append("payload_json", JSON.stringify({
     attachments: [{ id: 0, filename: fileName }],
-    ...(replyToId === null ? {} : { message_reference: { message_id: replyToId, fail_if_not_exists: false } }),
+    ...replyMark(replyToId),
   }));
   form.append("files[0]", new Blob([bytes as unknown as BlobPart]), fileName);
 
@@ -199,17 +201,10 @@ export async function pin(api: DiscordCall, channelId: string, messageId: string
   await call(api, on ? "PUT" : "DELETE", `/channels/${channelId}/pins/${messageId}`);
 }
 
-// What the platform calls the channel, for a room that has one. A direct message has none, and
-// what comes back then is null rather than an invented name.
-export async function channelName(api: DiscordCall, channelId: string): Promise<string | null> {
-  const channel = await call(api, "GET", `/channels/${channelId}`);
-
-  return typeof channel?.name === "string" ? channel.name : null;
-}
-
-// A channel as Discord answers it: whether it is a DM (type 1), the people a DM is with, and the guild a guild's
-// channel belongs to, null for a channel of none.
+// A channel as Discord answers it: its name (a direct message has none), whether it is a DM (type 1), the
+// people a DM is with, and the guild a guild's channel belongs to, null for a channel of none.
 export interface DiscordChannel {
+  name: string | null;
   direct: boolean;
   recipients: DiscordUser[];
   guildId: string | null;
@@ -220,6 +215,7 @@ export async function channelOf(api: DiscordCall, channelId: string): Promise<Di
   const recipients: unknown[] = Array.isArray(channel?.recipients) ? channel.recipients : [];
 
   return {
+    name: typeof channel?.name === "string" ? channel.name : null,
     direct: channel?.type === 1,
     recipients: recipients.map(userOf).filter((user) => user !== null),
     guildId: typeof channel?.guild_id === "string" ? channel.guild_id : null,
@@ -264,14 +260,8 @@ export async function guildMember(
 }
 
 // The user a token is, as Discord itself answers, or null where the answer names none.
-export async function currentUserNamed(api: DiscordCall): Promise<DiscordUser | null> {
+export async function currentUser(api: DiscordCall): Promise<DiscordUser | null> {
   return userOf(await call(api, "GET", "/users/@me"));
-}
-
-// The account a token is, as Discord itself answers: the current user's id, or null where the answer names
-// none.
-export async function currentUser(api: DiscordCall): Promise<string | null> {
-  return (await currentUserNamed(api))?.id ?? null;
 }
 
 // The flags of the application a bot token is, as Discord itself answers; none where it names none.

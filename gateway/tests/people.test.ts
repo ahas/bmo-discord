@@ -18,7 +18,7 @@ import { join } from "node:path";
 
 import { botGuilds } from "../src/bot_guilds";
 import { Refusal } from "../src/chat";
-import { botAccount, discordConfig } from "../src/config";
+import { discordConfig } from "../src/config";
 import { holdChatMachine } from "../src/machine";
 import { discordProvider, handleDiscordMessage } from "../src/provider";
 import { Service } from "../src/seam";
@@ -43,8 +43,8 @@ const strangerAccount = "9009";
 // A person number no account can hold: past the range the store gives out (policy/discord.toml).
 const unheldNumber = 8_999_999_999_999;
 
-// Every message the stand-in was told to post, every channel it was asked about, and every message handed over:
-// the provider's own lines through the store's callback, the rest through the stand-in service.
+// Every message the stand-in was told to post, every channel it was asked about, and every message handed over
+// to the stand-in service.
 const posted: Record<string, unknown>[] = [];
 const askedAbout: string[] = [];
 // Every channel the stand-in Discord was asked about, whether it shows it or not.
@@ -93,9 +93,7 @@ const discord = Bun.serve({
 });
 
 const folder = mkdtempSync(join(tmpdir(), "discord-people-"));
-const store = new Store(folder, async (kept) => {
-  handed.push(kept.message);
-});
+const store = new Store(folder);
 
 function config(): DiscordConfig {
   const read = discordConfig();
@@ -112,7 +110,6 @@ function road(): DiscordRoad {
     discord: config(),
     archive: store,
     service: new Service(`http://127.0.0.1:${discord.port}`, routeToken),
-    account: botAccount(config()),
   };
 }
 
@@ -325,7 +322,7 @@ test("an agent's line by an account the road speaks through is the agent's, and 
   // The marked line the store held no record of is written down as the agent's, and the mark is learnt into the
   // data folder, so both are known after a restart too.
   expect(await store.messages().personSendVoice(guildRoom, "6103")).toBe("human-avatar");
-  const reopened = new Store(folder, async () => {});
+  const reopened = new Store(folder);
   expect(reopened.avatarMarks().leading("[agent] typed after a restart")).toBe("[agent]");
   reopened.close();
   expect(posted).toEqual([]);

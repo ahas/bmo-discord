@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Refusal } from "../src/chat";
-import { botAccount, discordConfig } from "../src/config";
+import { discordConfig } from "../src/config";
 import { identifyFrame } from "../src/events";
 import { holdChatMachine } from "../src/machine";
 import { PresenceBook } from "../src/presence";
@@ -65,7 +65,7 @@ const service = Bun.serve({
 });
 
 const folder = mkdtempSync(join(tmpdir(), "discord-typing-"));
-const store = new Store(folder, async () => {});
+const store = new Store(folder);
 let chatId = 0;
 
 function config(): DiscordConfig {
@@ -83,7 +83,6 @@ function road(): DiscordRoad {
     discord: config(),
     archive: store,
     service: new Service(`http://127.0.0.1:${service.port}`, routeToken),
-    account: botAccount(config()),
   };
 }
 

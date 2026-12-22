@@ -4,8 +4,8 @@
 // Discord one at a time and kept where Discord says they are still in the guild. A DM is its recipient and the
 // bot account. Every person stands under the number the store gave them, the sender number their messages carry.
 
-import { DiscordAnswered, channelOf, currentUserNamed, guildMember } from "./api";
-import { accountIdFromToken, botAccount, botTokenMissing, discordConfig } from "./config";
+import { DiscordAnswered, channelOf, currentUser, guildMember } from "./api";
+import { accountIdFromToken, botTokenMissing, discordConfig } from "./config";
 import { chatMachine } from "./machine";
 import { discordWords } from "./settings";
 
@@ -72,13 +72,11 @@ export async function roomMembers(chatId: number): Promise<RoomMembers> {
     return { unheld: `Nothing is known of room ${chatId}.` };
   }
 
-  const api = botAccount(discord);
-
   try {
-    const channel = await channelOf(api, channelId);
+    const channel = await channelOf(discord, channelId);
 
     if (channel.direct) {
-      const bot = await currentUserNamed(api);
+      const bot = await currentUser(discord);
       const people = bot === null ? channel.recipients : [...channel.recipients, bot];
 
       return { members: await Promise.all(people.map((user) => memberOf(archive, user, null))) };
@@ -88,7 +86,7 @@ export async function roomMembers(chatId: number): Promise<RoomMembers> {
       return { unheld: `Room ${chatId} is neither a DM nor a guild's channel.` };
     }
 
-    return { members: await guildMembers(archive, api, chatId, channel.guildId, accountIdFromToken(discord.token)) };
+    return { members: await guildMembers(archive, discord, chatId, channel.guildId, accountIdFromToken(discord.token)) };
   } catch (error) {
     if (error instanceof DiscordAnswered) {
       return { unheld: `The members of room ${chatId} could not be read: ${error.message}` };

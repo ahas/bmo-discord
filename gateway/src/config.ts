@@ -5,7 +5,6 @@
 
 import { discordPolicy } from "./settings";
 
-import type { DiscordCall } from "./api";
 import type { ChatVoice } from "./chat";
 
 export interface DiscordConfig {
@@ -73,28 +72,9 @@ export function accountIdFromToken(token: string): string | null {
   }
 }
 
-// The one voice this road holds an account for: the application's bot. A person's own account, whoever the
-// person, speaks through the service on their own node, and an account made for the agent is never held:
-// Discord's terms forbid automating one.
-export type AccountVoice = Extract<ChatVoice, "bot-account">;
-
-// One account the road calls Discord through, and the voice it speaks with.
-export interface DiscordAccount extends DiscordCall {
-  voice: AccountVoice;
-}
-
 // Whether a voice is one a person's own account speaks with.
 export function isPersonVoice(voice: string): boolean {
   return voice === "human-reader" || voice === "human-avatar";
-}
-
-export function botAccount(discord: DiscordConfig): DiscordAccount {
-  return { token: discord.token, bot: true, voice: "bot-account" };
-}
-
-// The account a voice speaks with, or null where the road holds none for it: the bot account alone.
-export function accountFor(discord: DiscordConfig, voice: ChatVoice): DiscordAccount | null {
-  return voice === "bot-account" ? botAccount(discord) : null;
 }
 
 // Why a voice has no account, in the words a refusal carries, which closes them with its own full stop: a

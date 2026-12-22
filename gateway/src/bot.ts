@@ -2,7 +2,6 @@
 // rejected it, or not yet answered. The gateway's health stands on it, and the service reads that health.
 
 import { DiscordAnswered, currentUser } from "./api";
-import { botAccount } from "./config";
 
 import type { DiscordConfig } from "./config";
 
@@ -36,9 +35,9 @@ export function rejectBotToken(how: string): void {
 // Asks Discord whose the bot token is. Discord answering accepts the token, and refusing it as unauthorized
 // or forbidden rejects it; a check that does not reach Discord, or meets any other failure, leaves the answer
 // that stood, which the socket's next session settles.
-export async function confirmBotToken(discord: DiscordConfig): Promise<BotTokenAnswer> {
+export async function confirmBotToken(discord: DiscordConfig): Promise<void> {
   try {
-    await currentUser(botAccount(discord));
+    await currentUser(discord);
     acceptBotToken();
   } catch (error) {
     if (error instanceof DiscordAnswered && (error.status === 401 || error.status === 403)) {
@@ -47,8 +46,6 @@ export async function confirmBotToken(discord: DiscordConfig): Promise<BotTokenA
       console.error("discord: whether Discord accepts the bot token could not be asked:", error);
     }
   }
-
-  return answer;
 }
 
 // Forgets every answer, as a gateway starting again with a new token does.

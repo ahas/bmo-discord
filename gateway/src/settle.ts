@@ -24,7 +24,7 @@ if (data === undefined || channel === undefined || person === undefined) {
   process.exit(2);
 }
 
-const store = new Store(data, async () => {});
+const store = new Store(data);
 
 try {
   const chatId = await store.providerNumbers().providerChatId(channel);

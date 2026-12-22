@@ -17,7 +17,6 @@ export const gatewayOps = {
   reconnect: 7,
   invalidSession: 9,
   hello: 10,
-  heartbeatAck: 11,
 } as const;
 
 // What this road asks to be sent: the guilds it is in, their messages, direct messages, the content
@@ -105,7 +104,7 @@ export interface DiscordGuild {
 
 const statuses: ReadonlySet<string> = new Set(["online", "idle", "dnd", "offline"]);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

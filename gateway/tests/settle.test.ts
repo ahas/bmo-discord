@@ -24,7 +24,7 @@ test("the channel is written down as the person's private room, once however oft
   const first = settle("--data", data, "--channel", "620", "--person", "3013");
   const second = settle("--data", data, "--channel", "620", "--person", "3013");
 
-  const store = new Store(data, async () => {});
+  const store = new Store(data);
   try {
     const chatId = await store.providerNumbers().providerChatId("620");
     const senderId = await store.providerNumbers().providerSenderId("3013");

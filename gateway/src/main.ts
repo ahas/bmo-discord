@@ -3,6 +3,7 @@
 
 import packageFile from "../package.json";
 
+import { isRecord } from "./events";
 import { holdChatMachine } from "./machine";
 import { roomMembers } from "./members";
 import { discordProvider } from "./provider";
@@ -18,13 +19,10 @@ const version = process.env.BMO_VERSION || packageFile.version;
 
 import type { ChatSendRequest } from "./chat";
 import type { HeardLine, PersonHeard, PersonRoomAsk, PersonSend } from "./provider";
-import type { KeptMessage } from "./store";
 
 const token = routeToken();
 const service = new Service();
-const store = new Store(dataFolder(), async (kept: KeptMessage) => {
-  await service.handOver(kept.chatId, kept.messageId, kept.message);
-});
+const store = new Store(dataFolder());
 
 holdChatMachine({ archive: store });
 
@@ -37,7 +35,7 @@ async function bodyOf(request: Request): Promise<Record<string, unknown> | null>
   try {
     const body: unknown = await request.json();
 
-    return typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+    return isRecord(body) ? body : null;
   } catch {
     return null;
   }
@@ -141,12 +139,11 @@ function personHeardOf(body: Record<string, unknown> | null): PersonHeard | null
 
   const line = body.line;
 
-  if (typeof line !== "object" || line === null || Array.isArray(line)) {
+  if (!isRecord(line)) {
     return null;
   }
 
-  const { name, kind, message, account, recipients, title } = line as Record<string, unknown>;
-  const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+  const { name, kind, message, account, recipients, title } = line;
 
   if (
     typeof name !== "string"
@@ -182,9 +179,9 @@ function personSendOf(body: Record<string, unknown> | null): PersonSend | null {
 }
 
 // A route's answer, with a send the gateway will not perform answered as the protocol's error shape.
-async function answered<T>(work: () => Promise<T>): Promise<Response> {
+async function answered<T>(work: () => Promise<T>, status = 200): Promise<Response> {
   try {
-    return Response.json(await work());
+    return Response.json(await work(), { status });
   } catch (error) {
     if (error instanceof Refusal) {
       return failure(error.status, error.code, error.detail);
@@ -261,15 +258,7 @@ async function answer(request: Request): Promise<Response> {
       return failure(400, "bad-request", "A send names its roomId and its kind.");
     }
 
-    try {
-      return Response.json(await discordProvider.send(body as unknown as ChatSendRequest), { status: 201 });
-    } catch (error) {
-      if (error instanceof Refusal) {
-        return failure(error.status, error.code, error.detail);
-      }
-
-      throw error;
-    }
+    return answered(() => discordProvider.send(body as unknown as ChatSendRequest), 201);
   }
 
   // The person road's numbers, which the service asks this gateway for and never keeps of its own

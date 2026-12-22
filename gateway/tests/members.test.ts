@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { botAccount, discordConfig } from "../src/config";
+import { discordConfig } from "../src/config";
 import { holdChatMachine } from "../src/machine";
 import { roomMembers } from "../src/members";
 import { handleDiscordMessage } from "../src/provider";
@@ -90,7 +90,7 @@ const service = Bun.serve({
 });
 
 const folder = mkdtempSync(join(tmpdir(), "discord-members-"));
-const store = new Store(folder, async () => {});
+const store = new Store(folder);
 
 function config(): DiscordConfig {
   const read = discordConfig();
@@ -107,7 +107,6 @@ function road(): DiscordRoad {
     discord: config(),
     archive: store,
     service: new Service(`http://127.0.0.1:${service.port}`, routeToken),
-    account: botAccount(config()),
   };
 }
 

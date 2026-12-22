@@ -17,8 +17,8 @@
 import { chatMachine } from "./machine";
 import { botGuilds } from "./bot_guilds";
 import { discordPolicy, discordWords, fillMarks, senderName } from "./settings";
-import { channelName, channelOf, directRecipient, editMessage, pin, react, sendFile, sendImage, sendMessage, sendSticker, typing } from "./api";
-import { accountFor, accountIdFromToken, botAccount, botTokenMissing, discordConfig, voiceMissing } from "./config";
+import { channelOf, directRecipient, editMessage, pin, react, sendFile, sendImage, sendMessage, sendSticker, typing } from "./api";
+import { accountIdFromToken, botTokenMissing, discordConfig, voiceMissing } from "./config";
 import { openGateway } from "./gateway";
 import { parseDispatch } from "./events";
 import { acceptBotToken, botTokenAnswer, confirmBotToken, forgetBotToken, rejectBotToken } from "./bot";
@@ -27,8 +27,7 @@ import { Refusal, notReady, platformRefusal } from "./chat";
 
 import type { KeptMessage, Store } from "./store";
 import type { Service } from "./seam";
-import type { DiscordCall } from "./api";
-import type { DiscordAccount, DiscordConfig } from "./config";
+import type { DiscordConfig } from "./config";
 import type { DiscordMessage, DiscordTyping } from "./events";
 import type { DiscordSocket } from "./gateway";
 import type { HeldPresence } from "./presence";
@@ -87,20 +86,12 @@ export interface DiscordRoad {
   discord: DiscordConfig;
   archive: Store;
   service: Service;
-  // The account whose socket delivered the message.
-  account: DiscordAccount;
 }
 
 // The account that is the agent's own on this road, the bot: what it says is the agent's when the socket
 // brings it back.
 function agentAccountId(discord: DiscordConfig): string | null {
   return accountIdFromToken(discord.token);
-}
-
-// The one person a room of the bot account is a one-to-one with: the recipient the store wrote down for a DM,
-// whoever the person.
-async function privateToOf(archive: Store, chatId: number): Promise<number | null> {
-  return await archive.chats().privateRoomPerson(chatId);
 }
 
 // The voice a message a person's own account wrote went out in, where the road sent it: the mark the service
@@ -133,7 +124,7 @@ async function learnDirect(road: DiscordRoad, chatId: number, channelId: string)
   askedChannels.add(channelId);
 
   try {
-    const recipient = await directRecipient(road.account, channelId);
+    const recipient = await directRecipient(road.discord, channelId);
 
     if (recipient !== null) {
       const person = await road.archive.providerNumbers().providerSenderId(recipient);
@@ -147,25 +138,60 @@ async function learnDirect(road: DiscordRoad, chatId: number, channelId: string)
 }
 
 // One message kept and handed to the service, marked first so a socket that reads it again after a
-// reconnect finds it already handed over. A hand-over that did not go takes the mark off again.
-async function hand(archive: Store, service: Service, kept: KeptMessage): Promise<void> {
+// reconnect finds it already handed over. A hand-over that did not go takes the mark off again. Returns
+// whether it was handed over now; `accountId` names the person's account a line was read through.
+async function hand(archive: Store, service: Service, kept: KeptMessage, accountId: number | null = null): Promise<boolean> {
   if (!archive.messages().markHandedOver(kept)) {
-    return;
+    return false;
   }
 
   try {
-    await service.handOver(kept.chatId, kept.messageId, kept.message);
+    await service.handOver(kept.chatId, kept.messageId, kept.message, accountId);
   } catch (error) {
     archive.messages().unmarkHandedOver(kept);
     throw error;
   }
+
+  return true;
+}
+
+// A message as the store keeps it, numbered in its room, under the writer, voice and room facts its road names.
+async function keptOf(
+  archive: Store,
+  chatId: number,
+  message: DiscordMessage,
+  from: Pick<KeptMessage["message"], "senderId" | "senderName" | "mode" | "room">,
+): Promise<KeptMessage> {
+  return {
+    chatId,
+    messageId: await archive.messages().assignMessageId(chatId, message.messageId),
+    message: {
+      ...from,
+      origin: message.kind === "edited" ? "edit" : "live",
+      sentAt: message.sentAt,
+      text: wordsOf(message),
+      replyToMessageId: message.replyToId === null
+        ? null
+        : await archive.messages().messageIdOf(chatId, message.replyToId),
+      via: discordKey,
+      album: null,
+      context: {
+        senderUsername: message.authorName,
+        spokenText: message.text,
+        metadata: message,
+        carriesFile: message.files.length > 0,
+      },
+      files: [],
+      gathering: false,
+    },
+  };
 }
 
 // One gateway message, turned into the message the store keeps and handed to the service.
 // - The agent's own words come back down the socket, and they are kept rather than answered.
 // - A message delivered again after a reconnect is one snowflake and one number, and it is handed on once.
 export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMessage): Promise<void> {
-  const { archive, discord, service, account } = road;
+  const { archive, discord, service } = road;
   const chatId = await archive.providerNumbers().providerChatId(message.channelId);
 
   // A message taken back leaves the record as it was: the record is what was said.
@@ -201,75 +227,34 @@ export async function handleDiscordMessage(road: DiscordRoad, message: DiscordMe
   const writerId = await archive.providerNumbers().providerSenderId(message.authorId);
 
   // Whoever writes in a room is one its members are asked after (docs/discord.md, 「The members of a room」).
-  if (message.authorId !== "" && writerId !== null) {
+  if (message.authorId !== "") {
     await archive.chats().markWriter(chatId, writerId);
   }
 
-  const origin = message.kind === "edited" ? "edit" : "live";
-  let kept: KeptMessage = {
-    chatId,
-    messageId: await archive.messages().assignMessageId(chatId, message.messageId),
-    message: {
-      origin,
-      senderId: avatarLine ? identity : writerId,
-      senderName: avatarLine || (own && sentVoice !== "human-reader") ? senderName() : message.authorName,
-      sentAt: message.sentAt,
-      text: wordsOf(message),
-      replyToMessageId: message.replyToId === null
-        ? null
-        : await archive.messages().messageIdOf(chatId, message.replyToId),
-      via: discordKey,
-      album: null,
-      mode: avatarLine ? "human-avatar" : sentVoice ?? account.voice,
-      context: {
-        senderUsername: message.authorName,
-        spokenText: message.text,
-        metadata: message,
-        carriesFile: message.files.length > 0,
-      },
-      room: {},
-      files: [],
-      gathering: false,
-    },
-  };
+  const kept = await keptOf(archive, chatId, message, {
+    senderId: avatarLine ? identity : writerId,
+    senderName: avatarLine || (own && sentVoice !== "human-reader") ? senderName() : message.authorName,
+    mode: avatarLine ? "human-avatar" : sentVoice ?? "bot-account",
+    room: {},
+  });
 
   // The agent's own words are kept and never routed: a road that answered its own answer would talk to
-  // itself for ever. The send may already have kept this message, so this is the second keeper of it and
-  // adds nothing where it is already there. An edit is handed over all the same, so the receiving side
-  // replaces the message it holds.
-  if (own) {
-    if (message.kind === "edited") {
-      await service.handOver(kept.chatId, kept.messageId, kept.message);
-    } else {
-      await archive.messages().insertMessageIfAbsent(kept);
+  // itself for ever. Anyone else's carry what the provider already knows of the room, so the receiver need
+  // not ask.
+  if (!own) {
+    if (message.guildId === null) {
+      await learnDirect(road, chatId, message.channelId);
     }
 
-    return;
+    kept.message.room = { identity, privateTo: await archive.chats().privateRoomPerson(chatId) };
   }
 
-  if (message.guildId === null) {
-    await learnDirect(road, chatId, message.channelId);
-  }
-
-  // What the provider already knows of the room travels with the hand-over, so the receiver need not ask.
-  kept = {
-    ...kept,
-    message: {
-      ...kept.message,
-      room: {
-        identity,
-        privateTo: await privateToOf(archive, chatId),
-      },
-    },
-  };
-
+  // An edit is handed over each time, so the receiving side replaces the message it holds.
   if (message.kind === "edited") {
     await service.handOver(kept.chatId, kept.messageId, kept.message);
-
-    return;
+  } else {
+    await hand(archive, service, kept);
   }
-
-  await hand(archive, service, kept);
 }
 
 // A person starting to type, told to the service as a mark of Discord's own ten seconds. Only a channel already
@@ -288,10 +273,6 @@ export async function handleTyping(road: DiscordRoad, typing: DiscordTyping): Pr
   }
 
   const personId = await archive.providerNumbers().providerSenderId(typing.userId);
-
-  if (personId === null) {
-    return;
-  }
 
   await service.typingMarked({ via: discordKey, roomId: chatId, personId, on: true, lastsMs: discordPolicy.typing_lasts_ms });
 }
@@ -407,7 +388,6 @@ function userName(user: Record<string, unknown> | undefined): string {
 // What the gateway's routes ask of the provider (docs/api.md, 「Rooms」, 「Sends」, 「Health」 and
 // 「A person's account」).
 export interface DiscordProvider {
-  key: string;
   configured(): string | null;
   health(): { ready: boolean; reason: string | null };
   start(deps: { archive: Store; service: Service }): void;
@@ -423,6 +403,17 @@ export interface DiscordProvider {
   send(request: ChatSendRequest): Promise<ChatSent>;
 }
 
+// The store the person road's calls number in, or the not-ready refusal before there is one.
+function readyArchive(): Store {
+  const machine = chatMachine();
+
+  if (machine === null) {
+    throw notReady();
+  }
+
+  return machine.archive;
+}
+
 // What the platform calls a channel, asked of the platform. A gateway message carries the channel's id and
 // never its name, and a direct message has no name at all.
 async function roomTitle(channelId: string): Promise<string | null> {
@@ -433,7 +424,7 @@ async function roomTitle(channelId: string): Promise<string | null> {
   }
 
   try {
-    return await channelName(botAccount(discord), channelId);
+    return (await channelOf(discord, channelId)).name;
   } catch (error) {
     console.error(`discord: could not read what channel ${channelId} is called:`, error);
 
@@ -469,7 +460,7 @@ async function botReads(channelId: string, guildId: string | null): Promise<bool
   let sees: boolean;
 
   try {
-    await channelOf(botAccount(discord), channelId);
+    await channelOf(discord, channelId);
     sees = true;
   } catch {
     sees = false;
@@ -480,8 +471,20 @@ async function botReads(channelId: string, guildId: string | null): Promise<bool
   return sees;
 }
 
-// What a guild channel read through a person's account alone is: no socket of this provider stands in it, so it
-// has no identity, and only a person's own voices speak in it.
+// A room only a person's own voices speak in. No socket of this provider stands in it, so it has no identity,
+// and its title is the one its lines carried, none where they carried none.
+function personRoomAnswer(chatId: number, privateTo: number | null, title: string): ProviderRoom {
+  return {
+    id: chatId,
+    owns: true,
+    identity: null,
+    privateTo,
+    title: title === "" ? null : title,
+    modes: ["human-reader", "human-avatar"],
+  };
+}
+
+// What a guild channel read through a person's account alone is, or null where the bot account reads it.
 async function personChannelRoomOf(archive: Store, chatId: number, channelId: string): Promise<ProviderRoom | null> {
   const marked = await archive.chats().personChannelRoom(chatId);
 
@@ -489,15 +492,7 @@ async function personChannelRoomOf(archive: Store, chatId: number, channelId: st
     return null;
   }
 
-  return {
-    id: chatId,
-    owns: true,
-    identity: null,
-    privateTo: null,
-    // The title its lines carried; none where they carried none, since the bot account cannot read the channel.
-    title: marked.title === "" ? null : marked.title,
-    modes: ["human-reader", "human-avatar"],
-  };
+  return personRoomAnswer(chatId, null, marked.title);
 }
 
 // A guild channel's line read through a person's own account: handed over in the channel's own room, the one the
@@ -545,32 +540,12 @@ async function handPersonLine(
   const fromAccount = message.authorId !== "" && message.authorId === line.account;
   const sentVoice = fromAccount ? await personSendOf(archive, chatId, message) : null;
   const writerId = message.authorId === "" ? null : await archive.providerNumbers().providerSenderId(message.authorId);
-  const kept: KeptMessage = {
-    chatId,
-    messageId: await archive.messages().assignMessageId(chatId, message.messageId),
-    message: {
-      origin: message.kind === "edited" ? "edit" : "live",
-      senderId: writerId,
-      senderName: message.authorName,
-      sentAt: message.sentAt,
-      text: wordsOf(message),
-      replyToMessageId: message.replyToId === null
-        ? null
-        : await archive.messages().messageIdOf(chatId, message.replyToId),
-      via: discordKey,
-      album: null,
-      mode: sentVoice ?? "human-reader",
-      context: {
-        senderUsername: message.authorName,
-        spokenText: message.text,
-        metadata: message,
-        carriesFile: message.files.length > 0,
-      },
-      room,
-      files: [],
-      gathering: false,
-    },
-  };
+  const kept = await keptOf(archive, chatId, message, {
+    senderId: writerId,
+    senderName: message.authorName,
+    mode: sentVoice ?? "human-reader",
+    room,
+  });
 
   // The road's own line comes back down the account's socket. Its send numbered it and the receiving side
   // holds it from the send's answer, so it is neither kept again nor answered.
@@ -584,22 +559,10 @@ async function handPersonLine(
     return { handed: true };
   }
 
-  if (!archive.messages().markHandedOver(kept)) {
-    return { handed: false };
-  }
-
-  try {
-    await service.handOver(kept.chatId, kept.messageId, kept.message, request.account);
-  } catch (error) {
-    archive.messages().unmarkHandedOver(kept);
-    throw error;
-  }
-
-  return { handed: true };
+  return { handed: await hand(archive, service, kept, request.account) };
 }
 
 export const discordProvider: DiscordProvider = {
-  key: discordKey,
   configured: () => (discordConfig() === null ? botTokenMissing : null),
 
   // Ready while the gateway serves, unless a bot token is set that Discord has not accepted: with no token the
@@ -624,8 +587,7 @@ export const discordProvider: DiscordProvider = {
     forgetBotToken();
     void confirmBotToken(discord);
 
-    const account = botAccount(discord);
-    const road: DiscordRoad = { discord, archive: deps.archive, service: deps.service, account };
+    const road: DiscordRoad = { discord, archive: deps.archive, service: deps.service };
     const book = new PresenceBook(async (people, whole) => {
       await road.service.presenceChanged({ via: discordKey, people: await presenceInRooms(road, people), whole });
     });
@@ -633,7 +595,7 @@ export const discordProvider: DiscordProvider = {
     // A message whose handling failed is said and left; a hand-over that did not go is offered again when
     // the socket reads the message again, so a failure never takes the process down. A typing mark or a
     // presence change that could not be told is said and left, since the next one tells the present.
-    socket = openGateway(account, {
+    socket = openGateway(discord, {
       asksPresence: () => {
         sessionPresence = presenceGrant().heard;
 
@@ -685,7 +647,7 @@ export const discordProvider: DiscordProvider = {
       guildLeft: (guildId) => botGuilds.left(guildId),
     });
     // A grant newly found opens the socket again, so its next identify asks for the presence intent.
-    stopCheckingPresence = keepCheckingPresence(account, () => socket?.renew());
+    stopCheckingPresence = keepCheckingPresence(discord, () => socket?.renew());
   },
 
   stop() {
@@ -737,15 +699,7 @@ export const discordProvider: DiscordProvider = {
     const person = await archive.chats().personRoom(chatId);
 
     if (person !== null) {
-      return {
-        id: chatId,
-        owns: true,
-        identity: null,
-        privateTo: person.senderId,
-        // The title its lines carried; none where they carried none, since the bot account is not in it.
-        title: person.title === "" ? null : person.title,
-        modes: ["human-reader", "human-avatar"],
-      };
+      return personRoomAnswer(chatId, person.senderId, person.title);
     }
 
     const personChannel = await personChannelRoomOf(archive, chatId, channel);
@@ -758,7 +712,7 @@ export const discordProvider: DiscordProvider = {
       id: chatId,
       owns: true,
       identity: await identityIn(archive, discord),
-      privateTo: await privateToOf(archive, chatId),
+      privateTo: await archive.chats().privateRoomPerson(chatId),
       title: await roomTitle(channel),
       modes: ["bot-account"],
     };
@@ -788,13 +742,7 @@ export const discordProvider: DiscordProvider = {
   // The number of each Discord account named, given on first sight as the socket gives one, and the account
   // behind each number named. A number no account holds names nobody and is left out of the answer.
   async people(users, numbers) {
-    const machine = chatMachine();
-
-    if (machine === null) {
-      throw notReady();
-    }
-
-    const { archive } = machine;
+    const archive = readyArchive();
     const pairs = new Map<string, number>();
 
     for (const user of users) {
@@ -819,13 +767,7 @@ export const discordProvider: DiscordProvider = {
   // account's socket numbers it, and marked as read through people's accounts where the bot does not read it.
   // A channel already numbered keeps its number (docs/people.md, 「Numbers」).
   async personRooms(account, rooms) {
-    const machine = chatMachine();
-
-    if (machine === null) {
-      throw notReady();
-    }
-
-    const { archive } = machine;
+    const archive = readyArchive();
     const spoken = String(account);
     const held: PersonRoomHeld[] = [];
 
@@ -859,13 +801,7 @@ export const discordProvider: DiscordProvider = {
   // id the road knows it by, beside the person a one-to-one is private to, and a guild channel's under the channel's own id; its writer and its
   // message numbered, and the line handed over naming the account (docs/people.md, 「Reading」).
   async personHeard(request, service) {
-    const machine = chatMachine();
-
-    if (machine === null) {
-      throw notReady();
-    }
-
-    const { archive } = machine;
+    const archive = readyArchive();
     const { line } = request;
     const message = parseDispatch({ op: 0, t: line.kind === "edited" ? "MESSAGE_UPDATE" : "MESSAGE_CREATE", d: line.message });
 
@@ -908,13 +844,7 @@ export const discordProvider: DiscordProvider = {
   // road speaks through, and the message marked as this provider's own, answered with the number it is numbered
   // under.
   async personSend(request) {
-    const machine = chatMachine();
-
-    if (machine === null) {
-      throw notReady();
-    }
-
-    const { archive } = machine;
+    const archive = readyArchive();
 
     if (request.prefix !== null) {
       archive.avatarMarks().learn(request.prefix);
@@ -987,13 +917,12 @@ export const discordProvider: DiscordProvider = {
       throw platformRefusal(`Room ${request.roomId} is a channel the bot account is not in, which people's own accounts speak in alone.`);
     }
 
-    // The voice this send speaks with — the one it names, else the bot's — and the account
-    // that voice is: the bot account alone. A person's own account speaks through the service on their node, and
-    // an account made for the agent is never held.
+    // The voice this send speaks with: the one it names, else the bot's. The bot account is the only one held
+    // here: a person's own account speaks through the service on their node, and an account made for the agent
+    // is never held.
     const voice = request.mode ?? "bot-account";
-    const account = accountFor(discord, voice);
 
-    if (account === null) {
+    if (voice !== "bot-account") {
       throw platformRefusal(`That account cannot send: ${voiceMissing(voice)}.`);
     }
 
@@ -1004,7 +933,7 @@ export const discordProvider: DiscordProvider = {
 
     if (request.kind === "typing") {
       if (request.fields.on) {
-        await typing(account, channelId);
+        await typing(discord, channelId);
       }
 
       return { messageId: null, missed: [] };
@@ -1019,11 +948,11 @@ export const discordProvider: DiscordProvider = {
 
       if (request.kind === "reaction") {
         // An empty emoji takes the agent's own reaction off, which is the same path the other way.
-        await react(account, channelId, native, request.fields.emoji, request.fields.emoji !== "");
+        await react(discord, channelId, native, request.fields.emoji, request.fields.emoji !== "");
       } else if (request.kind === "pin") {
-        await pin(account, channelId, native, request.fields.on);
+        await pin(discord, channelId, native, request.fields.on);
       } else {
-        await editMessage(account, channelId, native, request.fields.text);
+        await editMessage(discord, channelId, native, request.fields.text);
       }
 
       return { messageId: request.fields.messageId, missed: [] };
@@ -1032,7 +961,7 @@ export const discordProvider: DiscordProvider = {
     const replyTo = request.replyToMessageId === undefined || request.replyToMessageId === null
       ? null
       : await nativeOf(request.replyToMessageId);
-    const sent = await outgoing(account, channelId, discord, request, replyTo);
+    const sent = await outgoing(discord, channelId, request, replyTo);
 
     if (sent.id === null) {
       return { messageId: null, missed: [] };
@@ -1049,19 +978,18 @@ export const discordProvider: DiscordProvider = {
 // The one call a send of words, a picture, a file or a sticker turns into. A sticker this application has
 // not been given an id for is refused by name rather than sent as nothing.
 async function outgoing(
-  api: DiscordCall,
-  channelId: string,
   discord: DiscordConfig,
+  channelId: string,
   request: ChatSendRequest,
   replyTo: string | null,
 ): Promise<{ id: string | null }> {
   switch (request.kind) {
     case "text":
-      return { id: await sendMessage(api, channelId, request.fields.text, replyTo) };
+      return { id: await sendMessage(discord, channelId, request.fields.text, replyTo) };
     case "photo":
-      return { id: await sendImage(api, channelId, request.fields.imageUrl, request.fields.caption ?? undefined, replyTo) };
+      return { id: await sendImage(discord, channelId, request.fields.imageUrl, request.fields.caption ?? undefined, replyTo) };
     case "document":
-      return { id: await sendFile(api, channelId, Buffer.from(request.fields.bytes, "base64"), request.fields.fileName, replyTo) };
+      return { id: await sendFile(discord, channelId, Buffer.from(request.fields.bytes, "base64"), request.fields.fileName, replyTo) };
     case "sticker": {
       const stickerId = discord.stickers[request.fields.emoji];
 
@@ -1069,7 +997,7 @@ async function outgoing(
         throw platformRefusal(`No sticker is paired with ${request.fields.emoji}.`);
       }
 
-      return { id: await sendSticker(api, channelId, stickerId) };
+      return { id: await sendSticker(discord, channelId, stickerId) };
     }
     default:
       throw new Refusal("unsupported-capability", `This provider cannot perform a ${request.kind} send.`, 422);

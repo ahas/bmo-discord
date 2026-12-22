@@ -156,23 +156,6 @@ export interface ChatMember {
   statusMessage: string | null;
 }
 
-// The room to reach one person unprompted, null where the account holds none.
-export interface ProviderPrivateRoom {
-  roomId: number | null;
-}
-
-export interface ChatHealth {
-  ready: boolean;
-  reason: string | null;
-  version: string;
-}
-
-// The error shape: a code to match on and an English sentence.
-export interface WireError {
-  code: string;
-  error: string;
-}
-
 // A send the gateway does not perform, answered as the error shape with this code and sentence. The service
 // puts the provider's label before the sentence where the code is `platform`.
 export class Refusal extends Error {
