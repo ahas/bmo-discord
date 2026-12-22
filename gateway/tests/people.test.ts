@@ -18,20 +18,17 @@ import { join } from "node:path";
 
 import { botGuilds } from "../src/bot_guilds";
 import { Refusal } from "../src/chat";
-import { discordConfig } from "../src/config";
 import { holdChatMachine } from "../src/machine";
-import { discordProvider, handleDiscordMessage } from "../src/provider";
-import { Service } from "../src/seam";
+import { handleDiscordMessage } from "../src/bot_lines";
+import { discordProvider } from "../src/provider";
 import { Store } from "../src/store";
+import { road, serviceAt, standInEnvironment } from "./stand_in";
 
-import type { DiscordConfig } from "../src/config";
 import type { DiscordMessage } from "../src/events";
-import type { DiscordRoad } from "../src/provider";
 import type { ChatVoice, HandedMessage } from "../src/chat";
 
 const botId = "2002";
 const botToken = `${btoa(botId)}.example.bot`;
-const routeToken = "example-route-token";
 const guildId = "777";
 // A guild channel the bot account's socket reads, and the channel of person-a's own one-to-one.
 const guildChannel = "555";
@@ -95,24 +92,6 @@ const discord = Bun.serve({
 const folder = mkdtempSync(join(tmpdir(), "discord-people-"));
 const store = new Store(folder);
 
-function config(): DiscordConfig {
-  const read = discordConfig();
-
-  if (read === null) {
-    throw new Error("the test's environment sets the bot token");
-  }
-
-  return read;
-}
-
-function road(): DiscordRoad {
-  return {
-    discord: config(),
-    archive: store,
-    service: new Service(`http://127.0.0.1:${discord.port}`, routeToken),
-  };
-}
-
 let sent = 0;
 
 // A line the bot account's socket delivers in the guild channel, written by `authorId`.
@@ -133,7 +112,7 @@ async function delivered(authorId: string, messageId: string, text: string): Pro
     files: [],
   };
 
-  await handleDiscordMessage(road(), message);
+  await handleDiscordMessage(road(store, discord.port), message);
 }
 
 async function roomOf(native: string): Promise<number | null> {
@@ -165,11 +144,7 @@ let ownRoom = 0;
 let guildRoom = 0;
 
 beforeAll(async () => {
-  Object.assign(process.env, {
-    BMO_DISCORD_API_URL: `http://127.0.0.1:${discord.port}`,
-    BMO_DISCORD_TOKEN: botToken,
-    BMO_DISCORD_SENDER_NAME: "tester",
-  });
+  standInEnvironment(discord.port, botToken);
   holdChatMachine({ archive: store });
   guildRoom = await store.providerNumbers().providerChatId(guildChannel);
 });
@@ -360,7 +335,7 @@ test("the send route refuses a person's own one-to-one whoever the voice", async
 test("a line read through a person's own account is handed over naming the account, once, and the road's own line is kept", async () => {
   const account = 42;
   const channel = "610";
-  const service = new Service(`http://127.0.0.1:${discord.port}`, routeToken);
+  const service = serviceAt(discord.port);
   const line = (id: string, author: string, text: string) => ({
     name: `0001-${id}.json`,
     kind: "created" as const,
@@ -396,7 +371,7 @@ test("a line read through a person's own account is handed over naming the accou
 test("a one-to-one line with no party but the account is dropped with its channel named, never titled by a stand-in", async () => {
   const account = 42;
   const channel = "611";
-  const service = new Service(`http://127.0.0.1:${discord.port}`, routeToken);
+  const service = serviceAt(discord.port);
   const line = {
     name: "0005-7401.json",
     kind: "created" as const,
@@ -427,7 +402,7 @@ test("a guild channel's line read through a person's account is handed over wher
   const account = 42;
   // A channel the stand-in Discord does not show the bot account.
   const hidden = "620";
-  const service = new Service(`http://127.0.0.1:${discord.port}`, routeToken);
+  const service = serviceAt(discord.port);
   const line = (id: string, channel: string, author: string, title: string | null) => ({
     name: `0002-${id}.json`,
     kind: "created" as const,
@@ -483,7 +458,7 @@ test("a guild channel's line read through a person's account is handed over wher
 test("a guild the bot account's socket says it is not in settles a channel's reading with no call to Discord", async () => {
   const account = 42;
   const quiet = "621";
-  const service = new Service(`http://127.0.0.1:${discord.port}`, routeToken);
+  const service = serviceAt(discord.port);
   const line = (id: string, channel: string, guild: string) => ({
     name: `0003-${id}.json`,
     kind: "created" as const,
@@ -512,7 +487,7 @@ test("a guild the bot account's socket says it is not in settles a channel's rea
 
 test("a guild channel's line two people's accounts both read is handed over once", async () => {
   const shared = "622";
-  const service = new Service(`http://127.0.0.1:${discord.port}`, routeToken);
+  const service = serviceAt(discord.port);
   const line = (reader: string) => ({
     name: "0004-7301.json",
     kind: "created" as const,
@@ -531,7 +506,7 @@ test("a guild channel's line two people's accounts both read is handed over once
 test("a group conversation read through a person's account is their own room, private to nobody and titled by it", async () => {
   const account = 42;
   const group = "630";
-  const service = new Service(`http://127.0.0.1:${discord.port}`, routeToken);
+  const service = serviceAt(discord.port);
   handed.length = 0;
   handedPaths.length = 0;
 

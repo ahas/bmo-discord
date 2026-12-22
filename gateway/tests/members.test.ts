@@ -9,20 +9,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { discordConfig } from "../src/config";
 import { holdChatMachine } from "../src/machine";
 import { roomMembers } from "../src/members";
-import { handleDiscordMessage } from "../src/provider";
-import { Service } from "../src/seam";
+import { handleDiscordMessage } from "../src/bot_lines";
 import { Store } from "../src/store";
+import { acceptingService, road, standInEnvironment } from "./stand_in";
 
-import type { DiscordConfig } from "../src/config";
 import type { DiscordMessage } from "../src/events";
-import type { DiscordRoad } from "../src/provider";
 
 const botId = "2002";
 const botToken = `${btoa(botId)}.example.bot`;
-const routeToken = "example-route-token";
 const guildId = "777";
 const guildChannel = "555";
 const otherChannel = "556";
@@ -81,34 +77,10 @@ const discord = Bun.serve({
 });
 
 // The stand-in service takes every hand-over as new.
-const service = Bun.serve({
-  hostname: "127.0.0.1",
-  port: 0,
-  async fetch(request) {
-    return Response.json(await request.json(), { status: 201 });
-  },
-});
+const service = acceptingService();
 
 const folder = mkdtempSync(join(tmpdir(), "discord-members-"));
 const store = new Store(folder);
-
-function config(): DiscordConfig {
-  const read = discordConfig();
-
-  if (read === null) {
-    throw new Error("the test's environment sets the bot token");
-  }
-
-  return read;
-}
-
-function road(): DiscordRoad {
-  return {
-    discord: config(),
-    archive: store,
-    service: new Service(`http://127.0.0.1:${service.port}`, routeToken),
-  };
-}
 
 let sent = 0;
 
@@ -130,7 +102,7 @@ async function delivered(channelId: string, authorId: string, inGuild: boolean):
     files: [],
   };
 
-  await handleDiscordMessage(road(), message);
+  await handleDiscordMessage(road(store, service.port), message);
 }
 
 async function numberOf(userId: string): Promise<number | null> {
@@ -142,11 +114,7 @@ async function roomOf(channelId: string): Promise<number> {
 }
 
 beforeAll(async () => {
-  Object.assign(process.env, {
-    BMO_DISCORD_API_URL: `http://127.0.0.1:${discord.port}`,
-    BMO_DISCORD_TOKEN: botToken,
-    BMO_DISCORD_SENDER_NAME: "tester",
-  });
+  standInEnvironment(discord.port, botToken);
   holdChatMachine({ archive: store });
 });
 

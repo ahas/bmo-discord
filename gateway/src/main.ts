@@ -18,7 +18,7 @@ import { Store } from "./store";
 const version = process.env.BMO_VERSION || packageFile.version;
 
 import type { ChatSendRequest } from "./chat";
-import type { HeardLine, PersonHeard, PersonRoomAsk, PersonSend } from "./provider";
+import type { HeardLine, PersonHeard, PersonRoomAsk, PersonSend } from "./person_road";
 
 const token = routeToken();
 const service = new Service();

@@ -7,14 +7,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { discordConfig } from "../src/config";
 import { holdChatMachine } from "../src/machine";
-import { discordProvider, handleDiscordMessage } from "../src/provider";
-import { Service } from "../src/seam";
+import { handleDiscordMessage } from "../src/bot_lines";
+import { discordProvider } from "../src/provider";
 import { Store } from "../src/store";
+import { acceptingService, road, standInEnvironment } from "./stand_in";
 
-import type { DiscordConfig } from "../src/config";
-import type { DiscordRoad } from "../src/provider";
 
 const botId = "2002";
 const botToken = `${btoa(botId)}.example.bot`;
@@ -52,34 +50,10 @@ const discord = Bun.serve({
 });
 
 // The stand-in service takes every hand-over as new.
-const service = Bun.serve({
-  hostname: "127.0.0.1",
-  port: 0,
-  async fetch(request) {
-    return Response.json(await request.json(), { status: 201 });
-  },
-});
+const service = acceptingService();
 
 const folder = mkdtempSync(join(tmpdir(), "discord-private-room-"));
 const store = new Store(folder);
-
-function config(): DiscordConfig {
-  const read = discordConfig();
-
-  if (read === null) {
-    throw new Error("the test's environment sets the bot token");
-  }
-
-  return read;
-}
-
-function road(): DiscordRoad {
-  return {
-    discord: config(),
-    archive: store,
-    service: new Service(`http://127.0.0.1:${service.port}`, "example-route-token"),
-  };
-}
 
 async function numberOf(userId: string): Promise<number> {
   return store.providerNumbers().providerSenderId(userId);
@@ -90,11 +64,7 @@ async function roomOf(channelId: string): Promise<number> {
 }
 
 beforeAll(() => {
-  Object.assign(process.env, {
-    BMO_DISCORD_API_URL: `http://127.0.0.1:${discord.port}`,
-    BMO_DISCORD_TOKEN: botToken,
-    BMO_DISCORD_SENDER_NAME: "tester",
-  });
+  standInEnvironment(discord.port, botToken);
   holdChatMachine({ archive: store });
 });
 
@@ -106,7 +76,7 @@ afterAll(() => {
 });
 
 test("a person's private room is the DM the store wrote down as theirs, and the room says it is", async () => {
-  await handleDiscordMessage(road(), {
+  await handleDiscordMessage(road(store, service.port), {
     kind: "said",
     channelId: directChannel,
     guildId: null,

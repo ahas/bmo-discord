@@ -9,24 +9,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Refusal } from "../src/chat";
-import { discordConfig } from "../src/config";
 import { identifyFrame } from "../src/events";
 import { holdChatMachine } from "../src/machine";
 import { PresenceBook } from "../src/presence";
-import { discordKey, discordProvider, handleTyping, presenceInRooms } from "../src/provider";
-import { Service } from "../src/seam";
+import { handleTyping, presenceInRooms } from "../src/bot_lines";
+import { discordKey } from "../src/hand_over";
+import { discordProvider } from "../src/provider";
 import { Store } from "../src/store";
+import { road, standInEnvironment } from "./stand_in";
 
-import type { DiscordRoad } from "../src/provider";
 import type { HeldPresence } from "../src/presence";
-import type { DiscordConfig } from "../src/config";
 import type { TypingMark } from "../src/chat";
 
 const botId = "2002";
 const botToken = `${btoa(botId)}.example.bot`;
 const channelId = "555";
 const guildId = "777";
-const routeToken = "example-route-token";
 
 // The typing calls the stand-in Discord was asked for, by the authorization each carried.
 const typed: (string | null)[] = [];
@@ -68,31 +66,9 @@ const folder = mkdtempSync(join(tmpdir(), "discord-typing-"));
 const store = new Store(folder);
 let chatId = 0;
 
-function config(): DiscordConfig {
-  const read = discordConfig();
-
-  if (read === null) {
-    throw new Error("the test's environment sets the bot token");
-  }
-
-  return read;
-}
-
-function road(): DiscordRoad {
-  return {
-    discord: config(),
-    archive: store,
-    service: new Service(`http://127.0.0.1:${service.port}`, routeToken),
-  };
-}
-
 beforeAll(async () => {
-  Object.assign(process.env, {
-    BMO_DISCORD_API_URL: `http://127.0.0.1:${discord.port}`,
-    BMO_DISCORD_TOKEN: botToken,
-    BMO_DISCORD_SENDER_NAME: "tester",
-    BMO_DISCORD_CLIENT_NAME: "tester-client",
-  });
+  standInEnvironment(discord.port, botToken);
+  process.env.BMO_DISCORD_CLIENT_NAME = "tester-client";
   holdChatMachine({ archive: store });
   chatId = await store.providerNumbers().providerChatId(channelId);
   await store.chats().setRoomGuild(chatId, guildId);
@@ -111,9 +87,9 @@ afterAll(() => {
 });
 
 test("a typing start is told as a ten-second mark in a numbered room, never of the bot account", async () => {
-  await handleTyping(road(), { channelId: "999", guildId: null, userId: "3003" });
-  await handleTyping(road(), { channelId, guildId, userId: botId });
-  await handleTyping(road(), { channelId, guildId, userId: "3003" });
+  await handleTyping(road(store, service.port), { channelId: "999", guildId: null, userId: "3003" });
+  await handleTyping(road(store, service.port), { channelId, guildId, userId: botId });
+  await handleTyping(road(store, service.port), { channelId, guildId, userId: "3003" });
 
   const personId = await store.providerNumbers().knownSenderId("3003");
 
@@ -178,7 +154,7 @@ test("a fresh session's guilds go as one whole list, idle as away and do not dis
 });
 
 test("each person is told beside the rooms they stand in, and the bot account and a stranger never", async () => {
-  const told = await presenceInRooms(road(), [
+  const told = await presenceInRooms(road(store, service.port), [
     { userId: "4004", state: "away", guildIds: [guildId] },
     { userId: botId, state: "online", guildIds: [guildId] },
     { userId: "5005", state: "online", guildIds: ["888"] },

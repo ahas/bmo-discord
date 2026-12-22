@@ -332,5 +332,5 @@ its health, the declaration's modes and capabilities (the two person voices stan
 a room's members and modes, what its socket hears, and a document sent inline or refused by its size. The
 gateway's tests, against a stand-in Discord, hold the bot token's standing, typing and presence (a typing send in
 a person's voice or for another account refused), a room's members, a person's private room found the same way
-for everyone, and the person road's numbers and lines. The language test, in both processes, holds every pack
-holding the same words. No Discord test account is connected, so the rest of the behaviour tests are deferred.
+for everyone, and the person road's numbers and lines. The service's language test holds every pack holding the
+same words, and each process's holds a language tag naming its pack. No Discord test account is connected, so the rest of the behaviour tests are deferred.
