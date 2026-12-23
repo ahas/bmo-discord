@@ -1,5 +1,6 @@
 # The relations this unit's own design needs, declared to the account service when the service starts
-# (docs/boundary-api.md, 「Callers」). Every object stands in the `discord/` namespace.
+# (docs/boundary-api.md, 「Callers」). Every object it gives stands in the `discord/` namespace;
+# what it asks of others is at the end.
 #
 # The provider's routes are one object, `discord/chat:provider`: a read (GET) asks `viewer` on it, every other
 # call `editor`, which also views.
@@ -24,12 +25,51 @@ why = "A provider call may name the person it acts for in Acting-Account, and pa
 #   external service under the application's own bot token; an event is Discord's, checked by its session.
 # no relation: a person's own Discord account is reached through that person's messenger account and sign-in on
 #   their node; which accounts the receiver lists and which room an account stands in are decided above the provider.
-# no relation: the right of service:discord to run calls and move files on a person's node is declared by the
-#   node service in its own namespace; this unit presents its key, and the caller token env/node-callers/discord.toml
+# no relation: the right of service:discord to run calls and move files on a person's node is asked below; this
+#   unit presents its key, and the caller token env/node-callers/discord.toml
 #   declares once where the key is refused or where it holds no key.
 # no relation: the settle-settings step acts for one account on the account service through Owner-Key; the right
-#   of service:discord to act for a person is declared by the account service in its own namespace.
+#   of service:discord to act for a person is asked below.
 # no relation: `bmo-discord health` and the install's verification read /health on the loopback under the route
 #   token, as the operator of this machine.
 # no relation: the files and pictures a person's account sends are fetched by address from the internet, an
 #   external service; no BMO principal is behind them.
+
+# What this unit asks of others: the core's rights and the slots it calls, each given once its owner opens it
+# (bmo-app-sdk's `docs/attach.md`, 「Rights a service asks」).
+
+[[relation]]
+subject = "service:discord"
+relation = "member"
+object = "web/account-service:root"
+why = "discord calls the account service under its own key"
+
+[[relation]]
+subject = "service:discord"
+relation = "viewer"
+object = "web/account-model:root"
+why = "discord reads the account model on a call that names no person"
+
+[[relation]]
+subject = "service:discord"
+relation = "act_for"
+object = "web/user:*"
+why = "discord acts for the people it names in Owner-Key"
+
+[[relation]]
+subject = "service:discord"
+relation = "editor"
+object = "receiver/chat:*"
+why = "The chat service hands over messages, edits, reactions, deletions, typing and presence, and reads the rooms and accounts the receiver keeps of it."
+
+[[relation]]
+subject = "service:discord"
+relation = "editor"
+object = "agency/machines:run"
+why = "discord runs its program on a person's machine"
+
+[[relation]]
+subject = "service:discord"
+relation = "act_for"
+object = "agency/machines:person"
+why = "discord acts on the machine of the person it serves"

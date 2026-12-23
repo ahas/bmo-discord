@@ -1,0 +1,12 @@
+# What the console shows of this road, stated in its attachment (bmo-app-sdk's `docs/attach.md`).
+name = "Discord"
+
+[words]
+"discord.refusals.unconfigured" = "Can't send to Discord: {why}."
+"discord.refusals.unknown_room" = "Discord has no room {chat}."
+"discord.refusals.voice_unconfigured" = "Can't send from that account on Discord: {why}."
+"discord.refusals.message_missing" = "Can't find message {message} on Discord."
+"discord.refusals.sticker_missing" = "Discord has no {emoji} sticker."
+"messengers.message.discord_ask" = "BMO signs in to your own Discord account itself.\nEnter the account's login and password, and with two-factor sign-in on, the login code from your authenticator app as well.\nWhere Discord mails you to confirm a sign-in from a new place, approve it in the mail; BMO signs in again shortly after.\nDiscord's terms forbid automating a user account and can end an account for it, so connecting one is your own decision about your own account.\nWhat you enter is kept in your own secrets alone and never shown again."
+"messengers.message.discord_kept" = "Your Discord sign-in is kept in your own secrets.\nEnter only a field you change; the others keep what they hold."
+"messengers.message.discord_needs" = "Discord needs no install and no sign-in on that node: it reaches Discord from there with the sign-in you set here."

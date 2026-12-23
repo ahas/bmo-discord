@@ -142,13 +142,14 @@ async fn call(port: u16, method: &str, path: &str, bearer: Option<&str>, acting:
 }
 
 #[test]
-fn every_designed_object_stands_in_the_unit_s_namespace() {
+fn every_object_the_unit_gives_stands_in_its_namespace() {
   let lines = read_designed(RELATIONS).expect("relations.toml reads");
 
   assert!(!lines.is_empty());
 
   for line in &lines {
-    assert!(line.object.starts_with("discord/"), "{} is outside the unit's namespace", line.object);
+    let asked = line.subject == "service:discord";
+    assert!(asked || line.object.starts_with("discord/"), "{} is outside the unit's namespace", line.object);
   }
 }
 

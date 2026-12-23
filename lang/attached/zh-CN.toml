@@ -1,0 +1,12 @@
+# What the console shows of this road, stated in its attachment (bmo-app-sdk's `docs/attach.md`).
+name = "Discord"
+
+[words]
+"discord.refusals.unconfigured" = "无法发送到 Discord：{why}。"
+"discord.refusals.unknown_room" = "Discord 中没有房间 {chat}。"
+"discord.refusals.voice_unconfigured" = "无法在 Discord 用该账户发送：{why}。"
+"discord.refusals.message_missing" = "在 Discord 中找不到消息 {message}。"
+"discord.refusals.sticker_missing" = "Discord 中没有 {emoji} 贴纸。"
+"messengers.message.discord_ask" = "BMO 会直接用你自己的 Discord 账户登录。\n请输入账户的登录名和密码；如果开启了两步验证，也请一并输入验证器应用中的登录验证码。\n如果 Discord 发来确认新位置登录的邮件，请在邮件中批准，稍后会再次登录。\nDiscord 条款禁止自动化用户账户，违规可能被终止账户，所以是否连接你自己的账户由你自己决定。\n你输入的信息仅保存在你的密钥中，不会再显示。"
+"messengers.message.discord_kept" = "你的 Discord 登录信息已保存在你的密钥中。\n只需填写要更改的字段，其他字段保持不变。"
+"messengers.message.discord_needs" = "Discord 不需要在那台节点上安装或登录：它用你在这里设定的登录信息从那里连接 Discord。"

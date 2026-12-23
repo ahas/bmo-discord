@@ -11,7 +11,7 @@ setup = ["cd gateway && bun install --frozen-lockfile"]
 
 [check]
 quick = ["layout", "dependencies", "korean", "cargo-profile", "shared-versions", "personal-data"]
-base_libraries = ["bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-ui", "bmo-text"]
+base_libraries = ["bmo-app-attach", "bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-ui", "bmo-text"]
 # No code file is allowed a Korean line. The words a person reads stand in the packs under `lang/`, which are not code.
 korean_ledger = "korean-ledger.json"
 
@@ -95,6 +95,20 @@ command = "bin/bmo-discord node-caller --data-root ~/.local/share/bmo/data"
 id = "gateway-packages"
 dir = "gateway"
 command = "bun install --frozen-lockfile --production && release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)/gateway\" && mkdir -p \"$release\" && rm -rf \"$release/node_modules\" && cp -r node_modules \"$release/\""
+
+# The attachment withdrawn from the account service when the service is taken off this machine (bmo-app-sdk's
+# docs/attach.md, 「Removal」); a machine that names no account service passes. The token goes to the request on
+# standard input and never stands in a command line.
+[[deploy.step]]
+id = "attachment-withdraw"
+phase = "removal"
+command = '''
+set -eu
+accounts="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/web.env"
+[ -f "$accounts" ] || exit 0
+sed -n 's/^WEB_TOKEN=\(.*\)/header = "Authorization: Bearer \1"/p' "$accounts" |
+  curl -fsS --noproxy '*' -K - -X DELETE "$(sed -n 's/^WEB_ADDRESS=//p' "$accounts")/attachments/discord"
+'''
 
 # The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binaries, the
 # gateway with its packages, the placed tool and the brain holder, with Bun to run the gateway.

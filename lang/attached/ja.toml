@@ -1,0 +1,12 @@
+# What the console shows of this road, stated in its attachment (bmo-app-sdk's `docs/attach.md`).
+name = "Discord"
+
+[words]
+"discord.refusals.unconfigured" = "Discord に送信できません: {why}。"
+"discord.refusals.unknown_room" = "Discord にルーム {chat} がありません。"
+"discord.refusals.voice_unconfigured" = "Discord でそのアカウントから送信できません: {why}。"
+"discord.refusals.message_missing" = "Discord でメッセージ {message} が見つかりません。"
+"discord.refusals.sticker_missing" = "Discord に {emoji} スタンプがありません。"
+"messengers.message.discord_ask" = "BMO があなたの Discord アカウントで直接サインインします。\nログインアカウントとパスワードを入力してください。二段階認証を使っている場合は、認証アプリのログインコードも入力してください。\nDiscord から新しい場所でのサインインを確認するメールが届いたら、メールで承認してください。しばらくすると再びサインインします。\nDiscord の利用規約はユーザーアカウントの自動操作を禁止しており、違反するとアカウントが終了される場合があります。\n自分のアカウントを接続するかどうかはご自身の判断です。\n入力した情報はあなたのシークレットにのみ保存され、再表示されません。"
+"messengers.message.discord_kept" = "Discord のサインイン情報はあなたのシークレットに保存されています。\n変更する項目だけ入力すれば、ほかの項目はそのまま残ります。"
+"messengers.message.discord_needs" = "Discord はそのノードにインストールしたりサインインしたりしなくても、ここで設定したサインイン情報でそのノードから Discord に接続します。"

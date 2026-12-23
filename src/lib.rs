@@ -2,6 +2,7 @@
 //! dialect, the protocol's routes and the receiver link, with the gateway behind them.
 
 pub mod account;
+pub mod attach;
 pub mod config;
 pub mod dialect;
 pub mod env_file;

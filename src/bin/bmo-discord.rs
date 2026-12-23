@@ -131,7 +131,7 @@ async fn serve() -> Result<(), String> {
   let app = service(provider.clone(), receiver, &token, callers);
 
   if let Some((account, _)) = account {
-    tokio::spawn(declare_relations(account));
+    tokio::spawn(state_to_account_service(account, port));
   }
 
   println!("discord: serving on 127.0.0.1:{port}");
@@ -147,9 +147,19 @@ async fn serve() -> Result<(), String> {
   served
 }
 
-/// The unit's relations declared to the account service, asked again every few seconds while it does not answer;
-/// a refusal, which asking again does not change, is said once and ends the task. Nothing waits on it.
-async fn declare_relations(account: Arc<Account>) {
+/// The unit's relations declared and its attachment stated to the account service, each asked again every few
+/// seconds while it does not answer; a refusal, which asking again does not change, is said once. Nothing waits on
+/// it.
+async fn state_to_account_service(account: Arc<Account>, port: u16) {
+  declare_relations(&account).await;
+
+  if let Err(why) = account.attach_when_answered(port, DECLARE_PAUSE).await {
+    eprintln!("discord: the attachment is not stated: {why}");
+  }
+}
+
+/// The unit's relations declared to the account service.
+async fn declare_relations(account: &Account) {
   let relations = match read_designed(RELATIONS) {
     Ok(relations) => relations,
     Err(why) => return eprintln!("discord: {why}"),

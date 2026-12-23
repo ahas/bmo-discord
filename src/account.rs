@@ -2,6 +2,7 @@
 //! holds, declared to it under the unit's own key, and which unit a key on a call to the provider's routes
 //! belongs to and whether it may make the call.
 
+use crate::attach;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -131,6 +132,15 @@ impl Account {
       key: key.to_owned(),
       client,
     })
+  }
+
+  /// The provider's attachment stated at the address it serves on `port`, as soon as the account service answers:
+  /// one not reached, or failing, is asked again after `pause`, and a refusal is the error.
+  pub async fn attach_when_answered(&self, port: u16, pause: Duration) -> Result<(), String> {
+    bmo_app_attach::Account::new(&self.address, &self.token, &self.key)
+      .announce_when_answered(&format!("http://127.0.0.1:{port}"), &attach::offer()?, pause)
+      .await
+      .map_err(|why| why.to_string())
   }
 
   /// `POST /callers/check`: whether the unit the `key` belongs to holds `relation` on `object`. No person is named
