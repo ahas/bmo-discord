@@ -149,7 +149,11 @@ fn every_object_the_unit_gives_stands_in_its_namespace() {
 
   for line in &lines {
     let asked = line.subject == "service:discord";
-    assert!(asked || line.object.starts_with("discord/"), "{} is outside the unit's namespace", line.object);
+    assert!(
+      asked || line.object.starts_with("discord/"),
+      "{} is outside the unit's namespace",
+      line.object
+    );
   }
 }
 
