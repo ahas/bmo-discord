@@ -19,9 +19,7 @@ const ROOM: i64 = 100;
 const PATIENCE: Duration = Duration::from_secs(20);
 
 // A stand-in that reports each request by `method path` with its body and answers what `answer` makes of it.
-async fn stand_in(
-  answer: fn(&str, &Value) -> Response,
-) -> (u16, UnboundedReceiver<(String, Value)>) {
+async fn stand_in(answer: fn(&str, &Value) -> Response) -> (u16, UnboundedReceiver<(String, Value)>) {
   let (heard, requests) = unbounded_channel();
   let routes = Router::new().fallback(move |request: Request| {
     let heard = heard.clone();
@@ -62,7 +60,9 @@ async fn with_no_machines_the_service_starts_and_the_bot_hears_and_answers() {
   .await;
   let (receiver, mut handed) = stand_in(|asked, body| match asked.split_once(' ').unwrap_or_default() {
     ("GET", "/accounts" | "/rooms") => Json(json!({ "items": [], "more": false })).into_response(),
-    (method, _) if method == Method::PUT.as_str() => (StatusCode::CREATED, Json(body.clone())).into_response(),
+    (method, _) if method == Method::PUT.as_str() => {
+      (StatusCode::CREATED, Json(body.clone())).into_response()
+    }
     _ => Json(json!({})).into_response(),
   })
   .await;
