@@ -4,6 +4,7 @@
 mod account;
 mod declaration;
 mod document;
+mod empty_slot;
 mod health;
 mod hearing;
 mod language;
