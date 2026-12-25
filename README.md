@@ -27,7 +27,7 @@ every person; no account made for the agent is run, since Discord's terms forbid
 | `tools/` | `generate.ts`, which writes both clients from `docs/openapi.json` |
 | `ops/` | `person-build.sh`, which builds the program carried to a person's node for Linux and for Windows and lays it into the release |
 | `deploy/` | the two service units a deployment links: the Rust service and the bun gateway |
-| `tests/` | the service's one test harness, `tests/main.rs`, and its modules: the declaration, room-modes, hearing, health, document-send, members and person-road tests over a stand-in gateway (`stand_in.rs`) and a stand-in node service, the program's own calls against a stand-in Discord, and the pace of an account |
+| `tests/` | the service's one test harness, `tests/main.rs`, and its modules: the declaration, room-modes, hearing, health, document-send, members and person-road tests over a stand-in gateway (`stand_in.rs`) and a stand-in of `agency/machines`, the program's own calls against a stand-in Discord, and the pace of an account |
 | `docs/` | the canonical statements of what the provider does |
 
 At the root stand the Cargo manifest of the service's one package, `testbed.toml`

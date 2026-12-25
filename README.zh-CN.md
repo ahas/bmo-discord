@@ -25,7 +25,7 @@ receiver。每个人的账号都在其本人的节点上以 `human-reader` 和 `
 | `ops/` | 把带到本人节点的程序为 Linux 和 Windows 构建并放进发布版的 `person-build.sh` |
 | `tools/` | `generate.ts`,根据 `docs/openapi.json` 生成两个客户端 |
 | `deploy/` | 部署时链接的两个服务单元:Rust 服务和 bun gateway |
-| `tests/` | 服务唯一的测试入口 `tests/main.rs` 及其模块:针对替身 gateway(`stand_in.rs`)的声明、房间模式、监听、health、文档发送和成员测试、本人账号的调用测试(对本节点服务的替身),以及程序对 Discord 替身直接运行的测试和账户节律的测试 |
+| `tests/` | 服务唯一的测试入口 `tests/main.rs` 及其模块:针对替身 gateway(`stand_in.rs`)的声明、房间模式、监听、health、文档发送和成员测试、本人账号的调用测试(对 `agency/machines` 的替身),以及程序对 Discord 替身直接运行的测试和账户节律的测试 |
 | `docs/` | 关于提供方所做之事的权威说明 |
 
 根目录下有服务唯一一个包的 Cargo 清单、`testbed.toml`(testbed 关于本仓库如何测试、

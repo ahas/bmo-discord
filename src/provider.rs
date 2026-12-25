@@ -68,8 +68,10 @@ pub struct DiscordProvider {
 
 impl DiscordProvider {
   pub fn new(config: Config, gateway: Gateway) -> Self {
-    let key_file = config.account.as_ref().map(|account| account.identity_file.as_path());
-    let people = config.people.as_ref().map(|people| Arc::new(PersonRoad::configured(people, key_file)));
+    let people = config
+      .people
+      .as_ref()
+      .map(|people| Arc::new(PersonRoad::configured(people, config.account.as_ref())));
 
     Self {
       people,
@@ -181,7 +183,7 @@ impl DiscordProvider {
   /// this call's account cannot is refused at the call, not here: whose account a call speaks through is the
   /// call's, not the declaration's.
   fn person_voice_missing(&self) -> Option<String> {
-    if self.people.is_none() {
+    if self.people.as_ref().is_none_or(|road| road.unfilled()) {
       return Some(POLICY.people.person_road.clone());
     }
 

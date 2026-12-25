@@ -28,7 +28,7 @@ receiver に対して Discord として振る舞います。読み取りモー�
 | `ops/` | 人のノードへ運ぶプログラムを Linux と Windows 用に作ってリリースに収める `person-build.sh` |
 | `tools/` | `docs/openapi.json` から両方のクライアントを生成する `generate.ts` |
 | `deploy/` | デプロイがリンクする二つのサービスユニット:Rust のサービスと bun の gateway |
-| `tests/` | サービス唯一のテストハーネス `tests/main.rs` とそのモジュール:スタンドインの gateway(`stand_in.rs`)とスタンドインのノードサービスを相手にする宣言、部屋モード、ヒアリング、health、ドキュメント送信、メンバー、人の道路的な呼び出しのテスト、プログラムをスタンドインの Discord で直接動かすテストとアカウントの間隔のテスト |
+| `tests/` | サービス唯一のテストハーネス `tests/main.rs` とそのモジュール:スタンドインの gateway(`stand_in.rs`)と`agency/machines` のスタンドインを相手にする宣言、部屋モード、ヒアリング、health、ドキュメント送信、メンバー、人の道路的な呼び出しのテスト、プログラムをスタンドインの Discord で直接動かすテストとアカウントの間隔のテスト |
 | `docs/` | プロバイダが行うことの正式な記述 |
 
 ルートには、サービス唯一のパッケージの Cargo マニフェスト、`testbed.toml`

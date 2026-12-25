@@ -46,15 +46,10 @@ pub fn language() -> &'static str {
   pack_language(&given("BMO_DISCORD_LANGUAGE").unwrap_or_default())
 }
 
-/// The person road's settings: the node service it runs the program on a person's node through, the secret
-/// space a person's token is read from, where the node programs stand, and what a run calls and as whom
+/// The person road's settings: the secret space a person's token is read from, where the node programs stand, and what a run calls and as whom
 /// (docs/people.md).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct People {
-  /// The node service's base address.
-  pub node_url: String,
-  /// The file holding the caller token the node service keeps for this provider, read for each call.
-  pub node_token_file: PathBuf,
   /// The secret space's folder; a person's sign-in stands under its `users/<account>/`.
   pub secrets: PathBuf,
   /// The folder the node programs stand in; the release's own `person/` where it is named by no setting.
@@ -68,21 +63,14 @@ pub struct People {
 }
 
 impl People {
-  /// The road's settings as the environment gives them: none where the node service, its caller token or the
-  /// secret space is missing, which is a deployment with no person road. A road whose program folder cannot be
+  /// The road's settings as the environment gives them: none where the secret space is missing, which is a deployment with no person road. A road whose program folder cannot be
   /// found is refused, saying so.
   pub fn from_environment() -> Result<Option<Self>, String> {
-    let (Some(node_url), Some(node_token_file), Some(secrets)) = (
-      given("BMO_DISCORD_NODE_URL"),
-      given("BMO_DISCORD_NODE_TOKEN_FILE"),
-      given("BMO_DISCORD_PEOPLE_SECRETS"),
-    ) else {
+    let Some(secrets) = given("BMO_DISCORD_PEOPLE_SECRETS") else {
       return Ok(None);
     };
 
     Ok(Some(Self {
-      node_url,
-      node_token_file: PathBuf::from(node_token_file),
       secrets: PathBuf::from(secrets),
       program_dir: given("BMO_DISCORD_PERSON_DIR")
         .map_or_else(release_programs, |dir| Ok(PathBuf::from(dir)))?,

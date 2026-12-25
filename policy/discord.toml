@@ -120,7 +120,7 @@ write_gap_ms = 2000
 writes_per_minute = 6
 
 person_node = "Discord reads a person's own account through a node of theirs: set the messenger account to a node."
-person_road = "Discord holds its own account alone: no person road stands until its node settings are set."
+person_road = "Discord holds its own account alone: no person's account can be reached here."
 # The detail of the `account-unavailable` refusal of a send in a person's voice that names an account and no
 # messenger account of it: no other account speaks in its place.
 messenger_unnamed = "The send in a person's voice names an account and no messenger account of it; no other account speaks in its place."
@@ -153,22 +153,6 @@ rate_limited_unnamed = "Discord rate-limited this account and named no wait: {sa
 # How long a sign-in Discord rate-limited is held where its answer names no wait, in seconds.
 rate_limit_hold_seconds = 60
 
-# How a deployment readies the person road (docs/people.md, 「Standing up the road」): the paths
-# under the data root the deployment's step writes where they do not stand, the caller name it declares itself to
-# the node service as, the node service's unit restarted once a declaration is newly laid, and what a caller token
-# the step makes starts with before its random hex, the platform's mark for a credential it minted.
-[node_caller]
-name = "discord"
-token_file = "env/discord-node.token"
-token_prefix = "sk-bmo-"
-callers_folder = "env/node-callers"
-node_config = "env/node.toml"
-env_file = "env/discord.env"
-node_unit = "bmo-node.service"
-# The people's secret space the step writes as `BMO_DISCORD_PEOPLE_SECRETS` where the env file names none, and the
-# one an earlier release's settling reads a moved sign-in back from where its env file names none.
-secrets_folder = "env"
-
 # How a deployment settles an earlier release's settings (docs/boundary-api.md, 「Settings from an earlier
 # release」): the account service a person's account is moved through, as its install writes it for the units that
 # ask it, by its address's key in its env file and its token file, both under the data root, and the key this unit
@@ -178,3 +162,7 @@ account_env = "env/web.env"
 account_address_key = "WEB_ADDRESS"
 account_token_file = "env/web.token"
 identity_file = "env/identity/discord.token"
+# The env file the settling reads and rewrites, and the folder the people's secret space stands in where that file
+# names none.
+env_file = "env/discord.env"
+secrets_folder = "env"

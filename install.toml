@@ -32,13 +32,6 @@ number = 3233
 name = "discord.route"
 file = "env/discord-route.token"
 
-# The caller token this provider presents to the node service, where a person's calls and the reading of their
-# account run on their node (docs/people.md); each deployment's node-caller step declares it to the node service
-# in env/node-callers/discord.toml, with personal_nodes = true, and makes it where the install did not.
-[[token]]
-name = "discord.node-caller"
-file = "env/discord-node.token"
-
 [[input]]
 name = "discord.bot"
 what = "The Discord application's bot token, from the Discord Developer Portal: the application's Bot page, Reset Token."
@@ -59,8 +52,6 @@ BMO_DISCORD_RECEIVER_TOKEN={{token.receiver.service}}
 BMO_DISCORD_DATA={{data_root}}/discord
 BMO_DISCORD_SENDER_NAME={{value.agent.label}}
 BMO_DISCORD_CLIENT_NAME={{value.agent.label}}
-BMO_DISCORD_NODE_URL=http://127.0.0.1:{{port.node.server}}
-BMO_DISCORD_NODE_TOKEN_FILE={{data_root}}/env/discord-node.token
 BMO_DISCORD_PEOPLE_SECRETS={{data_root}}/env
 BMO_DISCORD_ACCOUNT_URL=http://127.0.0.1:{{port.web.server}}
 BMO_DISCORD_ACCOUNT_TOKEN_FILE={{data_root}}/env/web.token

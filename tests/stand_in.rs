@@ -9,7 +9,7 @@ use axum::extract::Request;
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use axum::{Json, Router};
-use bmo_discord::config::{Config, People};
+use bmo_discord::config::{AccountSettings, Config, People};
 use bmo_discord::provider::DiscordProvider;
 use bmo_discord::seam::Gateway;
 use serde_json::{Value, json};
@@ -117,14 +117,6 @@ impl Road {
     }
 
     std::fs::write(programs.join("discord-person"), program).expect("a program is written");
-    let caller = holding.0.join("discord-node.token");
-    std::fs::write(
-      &caller,
-      "example-node-caller-token
-",
-    )
-    .expect("a caller token is written");
-
     Self {
       holding,
       secrets,
@@ -132,17 +124,54 @@ impl Road {
     }
   }
 
-  /// The road's settings, standing on a node service at `node_port` and calling Discord at `api`.
-  pub fn people(&self, node_port: u16, api: &str) -> People {
-    People {
-      node_url: format!("http://127.0.0.1:{node_port}"),
-      node_token_file: self.holding.0.join("discord-node.token"),
+  /// The road's settings calling Discord at `api`, and an account service listing the machines on `node_port` as
+  /// filling their slot.
+  pub fn people(&self, node_port: u16, api: &str) -> (People, AccountSettings) {
+    let people = People {
       secrets: self.secrets.clone(),
       program_dir: self.programs.clone(),
       api: api.to_owned(),
       socket: "ws://127.0.0.1:9".to_owned(),
       client: "test-road".to_owned(),
-    }
+    };
+
+    (people, account_service(&self.holding.0, Some(format!("http://127.0.0.1:{node_port}"))))
+  }
+}
+
+/// An account service on a loopback port listing `machines` as filling `agency/machines`, or nothing doing so, with
+/// the files a unit reads it by under `folder`.
+pub fn account_service(folder: &std::path::Path, machines: Option<String>) -> AccountSettings {
+  let filling: Vec<Value> = machines
+    .into_iter()
+    .map(|address| {
+      json!({ "service": "some-machines", "address": address, "name": {}, "icon": "i",
+        "fills": [{ "slot": "agency/machines" }] })
+    })
+    .collect();
+  let routes = Router::new().route(
+    "/attachments",
+    axum::routing::get(move || {
+      let filling = filling.clone();
+
+      async move { Json(json!({ "attachments": filling })) }
+    }),
+  );
+  let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port is free");
+
+  listener.set_nonblocking(true).expect("a listener takes its mode");
+
+  let url = format!("http://127.0.0.1:{}", listener.local_addr().expect("an address").port());
+  let listener = tokio::net::TcpListener::from_std(listener).expect("the runtime takes the listener");
+
+  tokio::spawn(async move { axum::serve(listener, routes).await });
+  std::fs::write(folder.join("discord.token"), "example-unit-key\n").expect("the key is written");
+  std::fs::write(folder.join("web.token"), "example-web-token\n").expect("the token is written");
+
+  AccountSettings {
+    url,
+    token_file: folder.join("web.token"),
+    identity_file: folder.join("discord.token"),
   }
 }
 
@@ -152,18 +181,21 @@ pub fn provider(bot_token: bool, port: u16) -> DiscordProvider {
 }
 
 /// A provider with a person road where `people` names one.
-pub fn provider_over(bot_token: bool, port: u16, people: Option<People>) -> DiscordProvider {
+pub fn provider_over(
+  bot_token: bool,
+  port: u16,
+  road: Option<(People, AccountSettings)>,
+) -> DiscordProvider {
+  let (people, account) = road.map_or((None, None), |(people, account)| (Some(people), Some(account)));
   let config = Config {
     bot_token,
-    people: people.inspect(|people| {
-      assert!(!people.node_token_file.as_os_str().is_empty(), "a road names its caller token");
-    }),
+    people,
     port: 3230,
     gateway_port: port,
     route_token: ROUTE_TOKEN.to_owned(),
     receiver_url: "http://127.0.0.1:3200".to_owned(),
     receiver_token: "example-receiver-token".to_owned(),
-    account: None,
+    account,
   };
 
   DiscordProvider::new(config, Gateway::new(port, ROUTE_TOKEN))

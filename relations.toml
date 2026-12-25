@@ -25,9 +25,7 @@ why = "A provider call may name the person it acts for in Acting-Account, and pa
 #   external service under the application's own bot token; an event is Discord's, checked by its session.
 # no relation: a person's own Discord account is reached through that person's messenger account and sign-in on
 #   their node; which accounts the receiver lists and which room an account stands in are decided above the provider.
-# no relation: the right of service:discord to run calls and move files on a person's node is asked below; this
-#   unit presents its key, and the caller token env/node-callers/discord.toml
-#   declares once where the key is refused or where it holds no key.
+# no relation: the right of service:discord to run calls and move files on a person's node is asked below.
 # no relation: the settle-settings step acts for one account on the account service through Owner-Key; the right
 #   of service:discord to act for a person is asked below.
 # no relation: `bmo-discord health` and the install's verification read /health on the loopback under the route

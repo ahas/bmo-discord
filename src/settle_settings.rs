@@ -124,7 +124,7 @@ pub async fn settle(
   service: impl FnOnce() -> Result<AccountService, String>,
   record_room: RecordRoom<'_>,
 ) -> Result<Settled, String> {
-  let env_file = root.join(&POLICY.node_caller.env_file);
+  let env_file = root.join(&POLICY.settle.env_file);
   let text = match std::fs::read_to_string(&env_file) {
     Ok(text) => text,
     Err(why) if why.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -170,10 +170,9 @@ async fn move_account(
   let account: i64 = env_file_value(text, ACCOUNT_KEY)
     .and_then(|value| value.parse().ok())
     .ok_or_else(|| format!("{TOKEN_KEY} stands with no account number in {ACCOUNT_KEY} to move it to"))?;
-  // The people's secret space the env file names, else the one the node-caller step writes there
-  // (`policy/discord.toml`, `[node_caller]`), since this step runs before it.
+  // The people's secret space the env file names, else the one the deployment keeps it in.
   let secrets = env_file_value(text, SECRETS_KEY)
-    .map_or_else(|| Ok(root.join(&POLICY.node_caller.secrets_folder)), |folder| expand_home(&folder))?;
+    .map_or_else(|| Ok(root.join(&POLICY.settle.secrets_folder)), |folder| expand_home(&folder))?;
   let service = service()?;
   let client = reqwest::Client::builder()
     .no_proxy()
@@ -375,9 +374,15 @@ fn rewrite(env_file: &Path, text: &str) -> Result<PathBuf, String> {
   Ok(kept)
 }
 
-/// A folder as a setting writes it, `~/` standing for the home.
-fn expand_home(given: &str) -> Result<PathBuf, String> {
-  crate::node_caller::data_root(given)
+/// A folder as a setting writes it, `~/` standing for the home; refused where it starts with `~/` and no home is set.
+pub fn expand_home(given: &str) -> Result<PathBuf, String> {
+  match given.strip_prefix("~/") {
+    Some(rest) => std::env::var_os("HOME")
+      .filter(|home| !home.is_empty())
+      .map(|home| PathBuf::from(home).join(rest))
+      .ok_or_else(|| format!("{given} starts with ~/ and HOME is not set")),
+    None => Ok(PathBuf::from(given)),
+  }
 }
 
 fn beside(path: &Path, suffix: &str) -> PathBuf {

@@ -5,25 +5,29 @@
 //! on them.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use bmo_app_attach::{Account, Slots};
 use bmo_chat::{ChatAccountWay, ChatMessengerAccount};
-use reqwest::header::{AUTHORIZATION, HeaderValue};
+use reqwest::Method;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::account::identity_key;
-use crate::config::People;
+use crate::config::{AccountSettings, People};
 use crate::env_file::env_file_value;
 use crate::pace::Pace;
 use crate::person_call::{CALL_VARIABLE, FOLDER_VARIABLE, PersonAct, PersonAnswer, PersonCall, SignIn};
 use crate::policy::{POLICY, fill};
+
+/// The slot of the machines and what runs on them.
+pub const MACHINES: &str = "agency/machines";
 
 /// A file a write lays in the account's outbox before its run: the name the service made for it, and its bytes.
 pub struct Laying {
@@ -45,10 +49,12 @@ pub struct RunEnd {
   pub stdout_cut: bool,
 }
 
-/// The node service's routes the road takes (the node service's `docs/api.md`, 「Runs」 and 「File transfer」):
-/// every one of them for one person, on that person's own node, as this provider's own caller.
+/// The machines' routes the road takes (bmo-app-sdk's `docs/slots.md`, 「agency/machines」): every one of them for
+/// one person, on that person's own node.
 #[async_trait]
 pub trait NodeRuns: Send + Sync {
+  /// Whether nothing is there to run on: no service fills the slot. A list never read says nothing either way.
+  async fn vacant(&self) -> bool;
   /// The shell the node's target names: a POSIX shell, or PowerShell.
   async fn shell(&self, node: &str) -> Result<String, String>;
   async fn run(
@@ -63,91 +69,84 @@ pub trait NodeRuns: Send + Sync {
   async fn download(&self, node: &str, account: i64, path: &str) -> Result<Vec<u8>, String>;
 }
 
-/// The node service over HTTP, under the unit's key where one stands and once more under the caller token its file
-/// holds where the node service refuses the key, else under that token alone; both files read again for every call.
-pub struct NodeService {
-  base: String,
-  token_file: PathBuf,
-  key_file: Option<PathBuf>,
-  said: AtomicBool,
-  http: reqwest::Client,
+/// The machines over HTTP: the service the account service lists as filling `agency/machines` (bmo-app-sdk's
+/// `docs/slots.md`), found again as the list is read and called under the unit's key alone.
+pub struct Machines {
+  // None where no account service is named: nothing then fills the slot.
+  account: Option<AccountSettings>,
+  slots: OnceLock<Slots>,
+  // Whether the slot was empty as last read.
+  unfilled: AtomicBool,
 }
 
-impl NodeService {
-  /// The node service at `base`. The road is the base transport's (bmo-app-sdk's
-  /// `docs/transport.md`): the node service's socket where one answers beside the port of `base` on
-  /// this machine, the address itself for a node service elsewhere.
-  pub fn new(base: &str, token_file: &Path) -> Self {
+impl Machines {
+  pub fn new(account: Option<AccountSettings>) -> Self {
     Self {
-      base: base.trim_end_matches('/').to_owned(),
-      token_file: token_file.to_owned(),
-      key_file: None,
-      said: AtomicBool::new(false),
-      http: bmo_app_transport::apply(reqwest::Client::builder(), base)
-        .build()
-        .expect("a client with no TLS always builds"),
+      account,
+      slots: OnceLock::new(),
+      unfilled: AtomicBool::new(false),
     }
   }
 
-  /// The same caller asking under the key `key_file` holds first; none leaves the calls under the caller token.
-  pub fn keyed(mut self, key_file: Option<&Path>) -> Self {
-    self.key_file = key_file.map(Path::to_owned);
-    self
+  /// Whether the slot was empty as last read, for what cannot wait for a read.
+  pub fn unfilled(&self) -> bool {
+    self.unfilled.load(Ordering::Relaxed)
   }
 
-  fn token(&self) -> Result<String, String> {
-    std::fs::read_to_string(&self.token_file)
-      .map(|token| token.trim().to_owned())
-      .map_err(|why| format!("the node service's caller token could not be read: {}", why.kind()))
+  // The address of the first filler by name with the key it is called under; none where nothing fills the slot.
+  async fn filler(&self) -> Result<Option<(String, String)>, String> {
+    let filler = self.read_filler().await;
+
+    if let Ok(filler) = &filler {
+      self.unfilled.store(filler.is_none(), Ordering::Relaxed);
+    }
+
+    filler
   }
 
-  /// The node's route under `/nodes/{nodeName}`, the name written as one path segment.
-  fn route(&self, node: &str, tail: &str) -> Result<reqwest::Url, String> {
-    let mut url = reqwest::Url::parse(&self.base).map_err(|why| why.to_string())?;
+  async fn read_filler(&self) -> Result<Option<(String, String)>, String> {
+    let Some(account) = &self.account else { return Ok(None) };
+    let key = identity_key(&account.identity_file)?;
+    let slots = match self.slots.get() {
+      Some(slots) => slots,
+      None => {
+        let token = std::fs::read_to_string(&account.token_file)
+          .map_err(|why| format!("the account service's token could not be read: {}", why.kind()))?;
+
+        self.slots.get_or_init(|| Slots::new(Account::new(&account.url, token.trim(), &key)))
+      }
+    };
+    let filler = slots
+      .first(MACHINES)
+      .await
+      .map_err(|why| format!("who fills {MACHINES} could not be read: {why}"))?;
+
+    Ok(filler.map(|filler| (filler.address, key)))
+  }
+
+  // One request on the node's route under `/nodes/{nodeName}`, the name written as one path segment. The road is the
+  // base transport's (bmo-app-sdk's `docs/transport.md`).
+  async fn answered(
+    &self,
+    method: Method,
+    node: &str,
+    tail: &str,
+    build: impl FnOnce(reqwest::RequestBuilder) -> reqwest::RequestBuilder + Send,
+  ) -> Result<reqwest::Response, String> {
+    let (address, key) = self.filler().await?.ok_or_else(|| format!("nothing fills {MACHINES}"))?;
+    let mut url = reqwest::Url::parse(&address).map_err(|why| why.to_string())?;
     url
       .path_segments_mut()
-      .map_err(|()| "the node service's address takes no path".to_owned())?
+      .map_err(|()| format!("the address of {MACHINES} takes no path"))?
       .pop_if_empty()
       .extend(["nodes", node, tail]);
-    Ok(url)
-  }
-
-  // The request sent under the key and, where the node service answers 401 or 403, once more under the caller
-  // token, since it may still be a release that knows no key; the second answer stands.
-  async fn sent(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
-    let unreached = |why: reqwest::Error| format!("the node service could not be reached: {why}");
-    let key = self.key_file.as_deref().and_then(|file| identity_key(file).ok());
-    let (first, old) = match key {
-      Some(key) => (key, self.token().ok()),
-      None => (self.token()?, None),
-    };
-    let (http, built) = request.bearer_auth(first).build_split();
-    let built = built.map_err(unreached)?;
-    let again = old.and_then(|old| {
-      let mut again = built.try_clone()?;
-      let mut bearer = HeaderValue::try_from(format!("Bearer {old}")).ok()?;
-
-      bearer.set_sensitive(true);
-      again.headers_mut().insert(AUTHORIZATION, bearer);
-
-      Some(again)
-    });
-    let answer = http.execute(built).await.map_err(unreached)?;
-
-    match again {
-      Some(again) if matches!(answer.status().as_u16(), 401 | 403) => {
-        if !self.said.swap(true, Ordering::Relaxed) {
-          eprintln!("discord: the node service refused the key; asked again under the caller token");
-        }
-
-        http.execute(again).await.map_err(unreached)
-      }
-      _ => Ok(answer),
-    }
-  }
-
-  async fn answered(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
-    let answer = self.sent(request).await?;
+    let http = bmo_app_transport::apply(reqwest::Client::builder(), &address)
+      .build()
+      .map_err(|why| format!("no client for {MACHINES}: {why}"))?;
+    let answer = build(http.request(method, url).bearer_auth(key))
+      .send()
+      .await
+      .map_err(|why| format!("{MACHINES} could not be reached: {why}"))?;
 
     if answer.status().is_success() {
       return Ok(answer);
@@ -155,18 +154,22 @@ impl NodeService {
 
     let status = answer.status();
     let said = answer.text().await.unwrap_or_default();
-    Err(format!("the node service answered {status}: {}", said.trim()))
+    Err(format!("{MACHINES} answered {status}: {}", said.trim()))
   }
 }
 
 #[async_trait]
-impl NodeRuns for NodeService {
+impl NodeRuns for Machines {
+  async fn vacant(&self) -> bool {
+    matches!(self.filler().await, Ok(None))
+  }
+
   async fn shell(&self, node: &str) -> Result<String, String> {
     #[derive(Deserialize)]
     struct Target {
       shell: String,
     }
-    let answer = self.answered(self.http.get(self.route(node, "target")?)).await?;
+    let answer = self.answered(Method::GET, node, "target", |request| request).await?;
     let target: Target =
       answer.json().await.map_err(|why| format!("the node's target did not read: {why}"))?;
     Ok(target.shell)
@@ -181,7 +184,7 @@ impl NodeRuns for NodeService {
     env: BTreeMap<String, String>,
   ) -> Result<RunEnd, String> {
     let body = json!({ "account": account.to_string(), "command": command, "shell": shell, "env": env });
-    let answer = self.answered(self.http.post(self.route(node, "runs")?).json(&body)).await?;
+    let answer = self.answered(Method::POST, node, "runs", |request| request.json(&body)).await?;
     answer.json().await.map_err(|why| format!("the run's end did not read: {why}"))
   }
 
@@ -192,18 +195,20 @@ impl NodeRuns for NodeService {
       ("total", bytes.len().to_string()),
       ("checksum", sha256(&bytes)),
     ];
-    let request = self
-      .http
-      .post(self.route(node, "file")?)
-      .query(&query)
-      .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
-      .body(bytes);
-    self.answered(request).await.map(|_| ())
+    self
+      .answered(Method::POST, node, "file", |request| {
+        request
+          .query(&query)
+          .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+          .body(bytes)
+      })
+      .await
+      .map(|_| ())
   }
 
   async fn download(&self, node: &str, account: i64, path: &str) -> Result<Vec<u8>, String> {
     let query = [("account", account.to_string()), ("path", path.to_owned())];
-    let answer = self.answered(self.http.get(self.route(node, "file")?).query(&query)).await?;
+    let answer = self.answered(Method::GET, node, "file", |request| request.query(&query)).await?;
     answer.bytes().await.map(|bytes| bytes.to_vec()).map_err(|why| why.to_string())
   }
 }
@@ -216,7 +221,7 @@ pub fn sha256(bytes: &[u8]) -> String {
 /// The system a node runs, as its shell tells it: where the program stands there, how it is named, and how a
 /// command is written for it.
 pub trait NodeSystem: Send + Sync {
-  /// The shell a run names, as the node service takes it.
+  /// The shell a run names, as the machines take it.
   fn shell(&self) -> &'static str;
   /// The program's file name on this system.
   fn program(&self) -> &str;
@@ -341,10 +346,12 @@ struct Placed {
   account_folder: String,
 }
 
-/// The road: the node service, the secret space's folder, the folder the programs stand in, and what every run
+/// The road: the machines, the secret space's folder, the folder the programs stand in, and what every run
 /// is told to call and as whom.
 pub struct PersonRoad {
   node: Arc<dyn NodeRuns>,
+  // The same machines where they are found by their slot, asked whether it was last read empty.
+  machines: Option<Arc<Machines>>,
   secrets: PathBuf,
   programs: PathBuf,
   api: String,
@@ -365,6 +372,7 @@ impl PersonRoad {
   ) -> Self {
     Self {
       node,
+      machines: None,
       secrets,
       programs,
       api,
@@ -375,17 +383,33 @@ impl PersonRoad {
     }
   }
 
-  /// The road the configuration stands up: its node service, asked under the key `key_file` holds where one is
-  /// named, its folders and the address and client name every run is told.
-  pub fn configured(people: &People, key_file: Option<&Path>) -> Self {
-    Self::new(
-      Arc::new(NodeService::new(&people.node_url, &people.node_token_file).keyed(key_file)),
+  /// The road the configuration stands up: over whoever fills `agency/machines`, found through `account`, with its
+  /// folders and the address and client name every run is told.
+  pub fn configured(people: &People, account: Option<&AccountSettings>) -> Self {
+    let machines = Arc::new(Machines::new(account.cloned()));
+    let road = Self::new(
+      machines.clone(),
       people.secrets.clone(),
       people.program_dir.clone(),
       people.api.clone(),
       people.client.clone(),
     )
-    .with_socket(&people.socket)
+    .with_socket(&people.socket);
+
+    Self {
+      machines: Some(machines),
+      ..road
+    }
+  }
+
+  /// Whether nothing fills the slot of machines, so no person's account can be reached.
+  pub async fn vacant(&self) -> bool {
+    self.node.vacant().await
+  }
+
+  /// Whether the slot of machines was last read empty.
+  pub fn unfilled(&self) -> bool {
+    self.machines.as_ref().is_some_and(|machines| machines.unfilled())
   }
 
   /// The road reading accounts on the socket at `socket` in place of Discord's own.

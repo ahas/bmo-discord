@@ -26,7 +26,7 @@ Discord 역할을 합니다. 읽기 모드와 할 수 있는 일, 방에서 쓰�
 | `tools/` | `docs/openapi.json`에서 두 클라이언트를 생성하는 `generate.ts` |
 | `ops/` | 사람이 쓰는 노드로 옮기는 프로그램을 리눅스와 윈도우용으로 만들어 릴리스에 배치하는 `person-build.sh` |
 | `deploy/` | 배포가 연결하는 두 서비스 유닛: Rust 서비스와 bun gateway |
-| `tests/` | 서비스의 단일 테스트 하니스 `tests/main.rs`와 그 모듈: 대역 gateway(`stand_in.rs`)와 대역 노드 서비스를 상대로 하는 선언, 방 모드, 듣기, health, 문서 전송, 멤버, 사람 도로 테스트, 프로그램을 대역 Discord에서 직접 돌리는 테스트와 계정의 속도 테스트 |
+| `tests/` | 서비스의 단일 테스트 하니스 `tests/main.rs`와 그 모듈: 대역 gateway(`stand_in.rs`)와 `agency/machines` 대역를 상대로 하는 선언, 방 모드, 듣기, health, 문서 전송, 멤버, 사람 도로 테스트, 프로그램을 대역 Discord에서 직접 돌리는 테스트와 계정의 속도 테스트 |
 | `docs/` | 프로바이더가 하는 일에 대한 정식 기술 |
 
 루트에는 서비스의 단일 패키지에 대한 Cargo 매니페스트, `testbed.toml`(이 저장소를 어떻게

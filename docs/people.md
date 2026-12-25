@@ -12,7 +12,7 @@ what that means for an account run here is 「Whose decision it is」.
 flowchart LR
   R[the receiving side] -->|send, start, contacts, rooms with messengerAccount| S[the service]
   S -->|reads users/account/discord-sign-in| E[the person's secret space]
-  S -->|target, runs, file| N[the node service]
+  S -->|target, runs, file| N[agency/machines]
   N -->|hub| P[discord-person on the person's node]
   P -->|HTTPS as the person's account| D[Discord's REST API]
   P -->|starts| Q[the resident]
@@ -41,7 +41,7 @@ flowchart LR
   policy's `person_node`, and nothing is tried.
 - **A node is never stood in for.** Every call runs on the node the messenger account names, never on another
   node of the person's and never in the bot's account; a call that cannot run there fails saying
-  why. The node service answers a run on a node whose resident program is not attached, or on a node reached
+  why. `agency/machines` answers a run on a node whose resident program is not attached, or on a node reached
   over its own login alone, with its own refusal, which the call passes on.
 - **A send says whether anything may have gone out.** One stopped before the run (the gateway not reached for
   the room, the node not reached or the program or a file not laid on it) is refused `not-ready`, the reason
@@ -88,9 +88,9 @@ flowchart LR
 - **Where it stands:** a folder of its own in the node's user profile, `bmo-discord` under the local application
   data on Windows and under `~/.local/share` on Linux, holding the program and one folder for each account. Each
   call first asks the node for that folder and the SHA-256 of the program standing there, and lays the service's
-  own through the node service's file transfer where it differs, so a new release is carried on its first call.
+  own through the file transfer of `agency/machines` where it differs, so a new release is carried on its first call.
   The shell a node's target names says its system.
-- **Each call is one run** of the program through the node service's run route. The run is handed the call in
+- **Each call is one run** of the program through the run route of `agency/machines`. The run is handed the call in
   its environment as base64-encoded JSON: the act, the person's sign-in, the REST and socket addresses, and the
   client name. It ends with one base64 JSON line on its output, also written to `answer.json` in the account's
   folder, read back by a download where the node cut the output short. The run always exits 0.
@@ -127,7 +127,7 @@ flowchart LR
 
 ## What a run does
 
-- **Files:** the service lays each file in the account's `outbox` folder through the node service's file
+- **Files:** the service lays each file in the account's `outbox` folder through the file route of `agency/machines`
   transfer, under a name it makes, never the sender's; the place step makes the folder. The run sends them the
   way Discord's own client uploads: `POST /channels/{channel}/attachments` announces each file by index, shown
   name and size, each file's bytes are put to the signed upload address Discord answers for its index, carrying
@@ -253,35 +253,18 @@ flowchart LR
 ## Standing up the road
 
 The road stands on a provider the receiving side lists as one of its roads — that side's own configuration naming
-this service's address and the bearer its routes take (`docs/boundary-api.md`, 「Configuration」) — and on the node
-service, which a caller reaches only as itself and only for the nodes a person owns. Each deployment stands it up
-itself, before the release goes live, by `bmo-discord node-caller` (the `node-caller` step of `testbed.toml`), each
-part only where it is missing, so a value set by hand stays:
+this service's address and the bearer its routes take (`docs/boundary-api.md`, 「Configuration」) — on the folder the
+people's secret space stands under, and on whatever fills `agency/machines`, which runs a call only for the person
+whose node it is. Each person's messenger account is set in the console: the node, and the account's login, password
+and code. The administrator's own account is set the same way as anyone's, on their own node.
 
-1. A caller token for this provider, `env/discord-node.token` under the data root, the install's token
-   `discord.node-caller`: `sk-bmo-` followed by 64 random hex digits, whether the install or this step made it; a
-   token made without the prefix keeps working.
-2. The caller's declaration in the node service's callers' folder, `env/node-callers/discord.toml`, naming that
-   token file and `personal_nodes`. The node service adds a newly declared caller once to every personal node it
-   lists, and every personal node that joins later names it (the node service's `docs/nodes.md`, 「A node's
-   callers」); a declaration newly laid restarts the node service where it runs, so it takes it up at once.
-3. This provider's env file given the node address read off the node service's configuration, the token file and
-   the people's secret space; the release then restarts with them.
-4. Each person's messenger account set in the console: the node, and the account's login, password and code.
-   The administrator's own account is set the same way as anyone's, on their own node.
-
-The caller token is rotated by `bmo install --rotate discord.node-caller`, which writes a new one over the file and
-restarts this provider; the provider reads the file again for every call. The node service reads its callers'
-tokens once, at its start, so it takes the new one up at its restart: `systemctl --user restart bmo-node.service`.
-
-Where any of the first three is missing the provider attaches no person's account, and a call carrying one is
-refused as bmo-chat refuses it; the bot account is untouched. The node program's tests
-aside, `tests/node_caller.rs` holds the readying.
+While the secret folder is unset or nothing fills the slot the provider attaches no person's account, and a call
+carrying one is refused as bmo-chat refuses it; the bot account is untouched.
 
 ## Tests
 
 The declaration tests hold the person road's declaration and its sign-in fields. The people tests, against a
-stand-in node service and gateway, hold the calls going to the node the account names, the refusals before a
+stand-in of `agency/machines` and gateway, hold the calls going to the node the account names, the refusals before a
 call, pictures, an album with a picture missed or too long, and a file laid in the outbox and attached to one write, a file
 past the limit refused by its name and size, the program laid where it differs, an answer read back from the folder, the reading of an account the
 receiving side lists with its lines handed to the gateway and let go with the next pump and the channels of its

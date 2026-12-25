@@ -135,7 +135,7 @@ pub struct PeoplePolicy {
   /// The resident could not be started on the node, or the account has no session for it to read.
   pub resident_failed: String,
   pub no_session: String,
-  /// The node service, or the program on it, did not answer.
+  /// The node, or the program on it, did not answer.
   pub node_failed: String,
   pub no_answer: String,
   /// Discord's own refusals and failures, told with its words.
@@ -162,7 +162,6 @@ pub struct Policy {
   pub numbering: NumberingPolicy,
   pub dialect: DialectPolicy,
   pub people: PeoplePolicy,
-  pub node_caller: NodeCallerPolicy,
   pub settle: SettlePolicy,
 }
 
@@ -170,25 +169,13 @@ pub struct Policy {
 /// this unit's own key for it, each under the data root.
 #[derive(Debug, Deserialize)]
 pub struct SettlePolicy {
+  pub env_file: String,
+  pub secrets_folder: String,
   pub account_env: String,
   pub account_address_key: String,
   pub account_token_file: String,
   /// This unit's own key for the account service, under the data root.
   pub identity_file: String,
-}
-
-/// How a deployment readies the person road: paths under the data root, the caller's name and its
-/// token's prefix.
-#[derive(Deserialize)]
-pub struct NodeCallerPolicy {
-  pub name: String,
-  pub token_file: String,
-  pub token_prefix: String,
-  pub callers_folder: String,
-  pub node_config: String,
-  pub env_file: String,
-  pub node_unit: String,
-  pub secrets_folder: String,
 }
 
 /// The words of a template with its `{marks}` filled; a mark it is not given stays as it is written.

@@ -37,17 +37,18 @@ fn both_unreadable_ports_are_named_at_once() {
 }
 
 #[test]
-fn a_home_data_root_with_no_home_is_refused_by_both_steps() {
-  for step in ["node-caller", "settle-settings"] {
-    let output = binary().args([step, "--data-root", "~/tester"]).output().expect("the binary runs");
+fn a_home_data_root_with_no_home_is_refused_by_the_settling_step() {
+  let output = binary()
+    .args(["settle-settings", "--data-root", "~/tester"])
+    .output()
+    .expect("the binary runs");
 
-    assert!(!output.status.success(), "{step}");
-    assert!(
-      said(&output).contains("~/tester starts with ~/ and HOME is not set"),
-      "{step}: {}",
-      said(&output)
-    );
-  }
+  assert!(!output.status.success());
+  assert!(
+    said(&output).contains("~/tester starts with ~/ and HOME is not set"),
+    "{}",
+    said(&output)
+  );
 }
 
 #[test]

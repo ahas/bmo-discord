@@ -2,15 +2,15 @@
 //! where one answers beside its port on this machine, its address everywhere else
 //! (`docs/boundary-api.md`, bmo-app-sdk's `docs/transport.md`).
 
-use std::path::{Path, PathBuf};
-
 use axum::Router;
 use axum::routing::get;
-use bmo_discord::person_road::{NodeRuns, NodeService};
+use bmo_discord::person_road::{Machines, NodeRuns};
 use bmo_discord::seam::Gateway;
 use serde_json::Value;
 
-/// A gateway and node service answering the roads' health and file routes, each saying which road answered.
+use crate::stand_in::{Folder, account_service};
+
+/// A gateway and machines answering the roads' health and file routes, each saying which road answered.
 fn road(said: &'static str) -> Router {
   Router::new()
     .route(
@@ -20,28 +20,6 @@ fn road(said: &'static str) -> Router {
       }),
     )
     .route("/nodes/{node}/file", get(move || async move { said }))
-}
-
-/// A token file of one road's caller, let go when that caller's assertions have run.
-struct TokenFile(PathBuf);
-
-impl TokenFile {
-  fn of(name: &str) -> Self {
-    let path = std::env::temp_dir().join(format!("discord-road-{name}-token"));
-    std::fs::write(&path, "road-token\n").expect("the temporary directory takes a file");
-
-    Self(path)
-  }
-
-  fn path(&self) -> &Path {
-    &self.0
-  }
-}
-
-impl Drop for TokenFile {
-  fn drop(&mut self) {
-    let _ = std::fs::remove_file(&self.0);
-  }
 }
 
 /// What the base's own client for this address is answered with.
@@ -60,12 +38,10 @@ async fn gateway_says(port: u16) -> String {
   health.reason.expect("the answer named its road")
 }
 
-/// What this service's own caller of the node service on this address is answered with.
-async fn node_road_says(base: &str, token_file: &TokenFile) -> String {
-  let said = NodeService::new(base, token_file.path())
-    .download("road", 7, "/x")
-    .await
-    .expect("the node answered");
+/// What this service's own caller of the machines on this address is answered with.
+async fn node_road_says(base: &str, folder: &Folder) -> String {
+  let account = account_service(&folder.0, Some(base.to_owned()));
+  let said = Machines::new(Some(account)).download("road", 7, "/x").await.expect("the node answered");
 
   String::from_utf8(said).expect("the answer names its road")
 }
@@ -82,7 +58,7 @@ async fn a_call_to_a_unit_with_a_socket_beside_its_port_is_answered_on_that_sock
   let (on_socket, standing) = held.into_parts();
   let over_address = tokio::spawn(async move { axum::serve(listener, road("address")).await });
   let over_socket = tokio::spawn(async move { axum::serve(on_socket, road("socket")).await });
-  let token = TokenFile::of("socket");
+  let token = Folder::new("road-machines", "socket");
 
   assert_eq!(
     base_client_says(&base).await,
@@ -110,7 +86,7 @@ async fn a_call_to_a_unit_with_no_socket_beside_its_port_is_answered_on_its_addr
     let _ = std::fs::remove_file(standing);
   }
   let over_address = tokio::spawn(async move { axum::serve(listener, road("address")).await });
-  let token = TokenFile::of("address");
+  let token = Folder::new("road-machines", "address");
 
   assert_eq!(base_client_says(&base).await, "address", "with no socket the address carries the call");
   assert_eq!(gateway_says(port).await, "address", "with no socket the address carries the seam");

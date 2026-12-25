@@ -22,14 +22,14 @@ flowchart LR
   S -->|seam: health, hearing, sends, rooms, numbers| G[gateway]
   G -->|seam: messages, typing marks, presence| S
   G -->|gateway socket, REST| DC[Discord]
-  S -->|target, runs, file| N[node service]
+  S -->|target, runs, file| N[agency/machines]
   N -->|hub| P[discord-person on a person's node]
   P -->|REST and gateway socket as the person's account| DC
   S -->|seam: person-heard| G
 ```
 
 The service is also what reaches a person's own account: the call is run on the node their messenger account
-names, by the program this release carries, through the node service (`docs/people.md`). The gateway holds every
+names, by the program this release carries, through whatever fills `agency/machines` (`docs/people.md`). The gateway holds every
 number that call needs and makes none of those calls itself.
 
 ## Routes served
@@ -45,14 +45,14 @@ the account service admits (「Callers」). This repository adds no public route
 The routes the gateway calls, stated with the seam (「The service's routes, called by the gateway」). They are on
 the loopback and take the route token alone (「Callers」).
 
-## Calls made on the node service
+## Calls made on `agency/machines`
 
 The person road runs one call as one command on the node the person's messenger account names, and lays its
 program there where the node's copy is not the one this release carries (docs/people.md, 「The program on the
-node」). Every call goes to `BMO_DISCORD_NODE_URL` under this unit's own key where an account service is named,
-and once more under this provider's caller token, read again from `BMO_DISCORD_NODE_TOKEN_FILE` for each request,
-where the node service refuses the key; the node service lets it make a run and a file transfer on a person's own
-node and no other's (the node service's `docs/api.md`, 「Runs」 and 「File transfer」).
+node」). Every call goes to whatever fills the slot `agency/machines` (bmo-app-sdk's `docs/slots.md`), found by the
+slot in the account service's list of attachments, under this unit's own key alone. While nothing fills the slot no
+pump goes, nothing is logged or asked again for it, the person voices are declared down, and a call for a person's
+account is refused saying that nothing fills the slot.
 
 | Route | Body or query | What for |
 |---|---|---|
@@ -158,14 +158,11 @@ naming the missing setting and the modes that are down (`docs/api.md`, 「Health
 Discord rejects is a failing deployment, and health answers not ready.
 
 The person road, which reaches every person's own account on their own node, the same way for every person
-(`docs/people.md`, 「Standing up the road」). `BMO_DISCORD_NODE_URL`, `BMO_DISCORD_NODE_TOKEN_FILE` and
-`BMO_DISCORD_PEOPLE_SECRETS` stand it up or none of it does, and a deployment with none of them holds the bot
+(`docs/people.md`, 「Standing up the road」). `BMO_DISCORD_PEOPLE_SECRETS` stands it up, and a deployment without it holds the bot
 account alone; no person's account or token is part of this configuration:
 
 | Variable | Read by | Meaning |
 |---|---|---|
-| `BMO_DISCORD_NODE_URL` | service | the node service's base address, which every person call is run through |
-| `BMO_DISCORD_NODE_TOKEN_FILE` | service | the file this provider's caller token stands in, read again for every call on the node service |
 | `BMO_DISCORD_PEOPLE_SECRETS` | service | the folder the people's own secret space stands under: one person's sign-in (a login and password, or a token) is `users/<account>/discord-sign-in` within it |
 | `BMO_DISCORD_PERSON_DIR` | service | the folder the release's node programs stand in; its own `person/` beside `bin/` where unset, and a service whose running binary stands in no release's `bin/` refuses to start |
 | `BMO_DISCORD_PERSON_SOCKET_URL` | service | the socket address a person's account is read on; Discord's own, `socket_url` of `policy/discord.toml`, where unset |
@@ -177,9 +174,8 @@ The person program, which the service starts on a person's node for each call, r
 | `BMO_DISCORD_PERSON_CALL` | person program | the call the run is handed; a run with none is refused, answering that it names no call |
 | `BMO_DISCORD_PERSON_FOLDER` | person program | the account's own folder on the node, where the run's answer and the account's files stand; a run with it unset or empty is refused, answering that it names no account folder |
 
-The caller token and the three lines are readied by the deployment itself, which also declares the caller to the
-node service in its callers' folder with `personal_nodes` (`docs/people.md`, 「Standing up the road」). Until that
-stands the provider attaches no person's account, and a call carrying one is refused before anything is asked.
+Until the road stands the provider attaches no person's account, and a call carrying one is refused before anything
+is asked.
 
 No setting stands up the `own-account` mode: it is on an account made for the agent and declared
 `unsupported` (`docs/discord.md`, 「The declaration」).
@@ -202,14 +198,11 @@ This provider's own:
 | `BMO_DISCORD_CLIENT_NAME` | both | the client name the bot account's socket identifies itself with to Discord, and the name a person's calls are made as; `bmo-discord` for a person's call where it is unset |
 | `BMO_DISCORD_API_URL` | both | the REST address every call goes to; Discord's own, `https://discord.com/api/v10`, where unset. The gateway's tests and the person program's name a stand-in's here |
 
-The two tokens this provider is given by the platform, the route bearer (`BMO_DISCORD_ROUTE_TOKEN`, the install's
-token `discord.route`, `env/discord-route.token` under the data root) and the caller token
-(`BMO_DISCORD_NODE_TOKEN_FILE`, the install's token `discord.node-caller`), are each `sk-bmo-` followed by 64 random
-hex digits, so a secret scan finds them by their prefix; a token made without the prefix keeps working, since each is
-compared whole. Each is rotated by the install's verb: `bmo install --rotate discord.route`, which carries the new
-bearer into every declared file holding the old one, this provider's env file and the receiving side's road among
-them, and restarts the units reading it, and
-`bmo install --rotate discord.node-caller` (`docs/people.md`, 「Standing up the road」).
+The token this provider is given by the platform, the route bearer (`BMO_DISCORD_ROUTE_TOKEN`, the install's token
+`discord.route`, `env/discord-route.token` under the data root), is `sk-bmo-` followed by 64 random hex digits, so a
+secret scan finds it by its prefix; a token made without the prefix keeps working, since it is compared whole. It is
+rotated by `bmo install --rotate discord.route`, which carries the new bearer into every declared file holding the old
+one, this provider's env file and the receiving side's road among them, and restarts the units reading it.
 
 ## Callers
 
@@ -227,11 +220,11 @@ holds `editor` on the one object `discord/chat:provider`, which every provider r
   the key is unknown or where the account service does not answer;
 - the receiver is called with the key as its bearer, and a call it refuses 401 or 403 is made once more under
   `BMO_DISCORD_RECEIVER_TOKEN`, whose answer stands; the retry is said once, with neither credential in the line.
-- the node service is called the same way, the key first and the caller token once more where the key is refused.
+- `agency/machines` is called under the key alone.
 
 The seam's routes between the service and the gateway are one unit's two processes and take the route token alone.
-Where no account service is named, the provider answers the route token alone and declares nothing. The `node-caller`
-step writes the three account lines into the env file where they are missing, from the account service's own env file.
+Where no account service is named, the provider answers the route token alone and declares nothing, and nothing
+fills `agency/machines`.
 
 ## Settings from an earlier release
 
@@ -244,8 +237,8 @@ address and bearer as `[settle]` in `policy/discord.toml` names them):
 - the account's Discord messenger account is set to read through a node, the account service picking the node,
   where the person has set none;
 - the token is written as the person's own sign-in, `discord-sign-in` in their own space, where they have set
-  none, and read back from `BMO_DISCORD_PEOPLE_SECRETS`, or where the env file names none from the folder the
-  `node-caller` step writes there, `secrets_folder` of `[node_caller]` in `policy/discord.toml` under the data root;
+  none, and read back from `BMO_DISCORD_PEOPLE_SECRETS`, or where the env file names none from
+  `secrets_folder` of `[settle]` in `policy/discord.toml` under the data root;
 - the DM channel is written down as the person's private room in the gateway's store (`gateway/src/settle.ts`),
   as the socket writes down any person's DM once it hears a line in it;
 - the keys come out of the env file, the file as it stood kept as `env/discord.env.before-settle`.
@@ -256,8 +249,7 @@ keys is left as it stands, and no value is printed.
 
 ## Commands
 
-The service's binary, `bmo-discord`, has four verbs: `node-caller --data-root <dir>` readies the person road
-as a deployment's step (`docs/people.md`, 「Standing up the road」), `settle-settings --data-root <dir>` settles
+The service's binary, `bmo-discord`, has three verbs: `settle-settings --data-root <dir>` settles
 what an earlier release's settings left (「Settings from an earlier release」), `serve` runs the service, and
 `health` answers 0 once the
 running service's own `GET /health` says ready, for the deployment's health check. Where the ready answer

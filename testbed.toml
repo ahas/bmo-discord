@@ -81,13 +81,17 @@ set -eu
 PATH="$HOME/.bun/bin:$PATH" bin/bmo-discord settle-settings --data-root ~/.local/share/bmo/data
 '''
 
-# The person road readied from the release before it goes live: the caller token, the caller's declaration in the
-# node service's callers' folder and the env file's lines, each where it is missing (docs/people.md,
-# 「Standing up the road」).
+# The settings an earlier install wrote that this release reads no more, taken out of the env file once the service
+# answers; the release before it read them.
 [[deploy.step]]
-id = "node-caller"
-phase = "before-flip"
-command = "bin/bmo-discord node-caller --data-root ~/.local/share/bmo/data"
+id = "retired-settings"
+phase = "after-health"
+command = '''
+set -eu
+settings="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/discord.env"
+[ -f "$settings" ] || exit 0
+sed -i --follow-symlinks -e '/^BMO_DISCORD_NODE_URL=/d' -e '/^BMO_DISCORD_NODE_TOKEN_FILE=/d' "$settings"
+'''
 
 # The gateway's packages, laid on the building machine from the lock and copied into the release, where its unit
 # runs it.

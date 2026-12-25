@@ -51,6 +51,9 @@ async fn read(road: Arc<PersonRoad>, gateway: Gateway, receiver: Arc<dyn ChatRec
   let mut channels: HashMap<i64, String> = HashMap::new();
 
   loop {
+    // Read on every round, so what the provider declares follows the slot of machines.
+    let vacant = road.vacant().await;
+
     match accounts(receiver.as_ref()).await {
       Ok(wanted) => {
         said = None;
@@ -73,7 +76,7 @@ async fn read(road: Arc<PersonRoad>, gateway: Gateway, receiver: Arc<dyn ChatRec
           if let Some(held) = pumping.remove(&account) {
             held.task.abort();
 
-            if wanted.get(&account) != Some(&held.node) {
+            if !vacant && wanted.get(&account) != Some(&held.node) {
               let road = road.clone();
               tokio::spawn(async move { road.stop(account, &held.node).await });
             }
@@ -183,6 +186,13 @@ async fn pump(road: Arc<PersonRoad>, gateway: Gateway, read_sets: ReadSets, acco
   };
 
   loop {
+    // Nothing fills the slot of machines: nothing is run or said, and the list of fillers is looked at again.
+    if road.vacant().await {
+      pause = first;
+      tokio::time::sleep(last).await;
+      continue;
+    }
+
     let read = read_sets
       .lock()
       .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -223,6 +233,11 @@ async fn pump(road: Arc<PersonRoad>, gateway: Gateway, read_sets: ReadSets, acco
       PersonAnswer::Refused { reason }
       | PersonAnswer::Failed { reason }
       | PersonAnswer::Unplaced { reason } => {
+        // The slot emptied under the pump: the next round waits quietly.
+        if road.vacant().await {
+          continue;
+        }
+
         say(Some(reason));
         tokio::time::sleep(pause).await;
         pause = (pause * 2).min(last);
