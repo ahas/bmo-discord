@@ -22,10 +22,10 @@ use std::path::{Path, PathBuf};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
-use crate::account::{CALLER_KEY, identity_key};
-use crate::env_file::{env_file_value, env_file_values};
 use crate::policy::POLICY;
 use crate::private_file::write_whole;
+use bmo_app_settings::{env_file_value, env_file_values};
+use bmo_chain::{CALLER_KEY, key_file};
 
 /// The keys an earlier release read for one person's account on the service's machine, none of which this release
 /// reads.
@@ -109,7 +109,7 @@ pub fn account_service(root: &Path) -> Result<AccountService, String> {
     .trim()
     .to_owned();
 
-  let key = identity_key(&root.join(&policy.identity_file))?;
+  let key = key_file(&root.join(&policy.identity_file))?;
 
   Ok(AccountService {
     address,

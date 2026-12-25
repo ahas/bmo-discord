@@ -21,7 +21,7 @@ loopback, holds the bot account's socket, makes every REST call and keeps the pr
 
 - **A document is optional.** Where one is written, it states concise structural facts and goals only, as
   "feature A works through B"; an existing one that says far more may be cut down to that.
-- **No `bmo-*` dependency but the base libraries** `bmo-app-attach`, `bmo-app-transport`, `bmo-chat`, `bmo-chat-client`, `bmo-ui`
+- **No `bmo-*` dependency but the base libraries** `bmo-app-attach`, `bmo-app-settings`, `bmo-app-transport`, `bmo-chain`, `bmo-chat`, `bmo-chat-client`, `bmo-ui`
   and `bmo-text`. Another unit is reached over HTTP on the road the transport gives it, as the boundary states.
   The gateway depends on no `@bmo/` package.
 - **The provider declares what it is.** Its modes, capabilities and dialect are its own declaration, in

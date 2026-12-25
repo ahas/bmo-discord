@@ -8,11 +8,11 @@ use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
 
-use bmo_chat::{Callers, ChatHealth, ChatProvider, ChatReceiver, ChatReceiverLink};
-use bmo_discord::account::{Account, ProviderCallers, RELATIONS, identity_key, read_designed};
+use bmo_chain::{key_file, read_designed};
+use bmo_chat::{Callers, ChatHealth, ChatProvider, ChatReceiver, ChatReceiverLink, ReceiverLinks};
+use bmo_discord::account::{Account, ProviderCallers, RELATIONS};
 use bmo_discord::config::Config;
 use bmo_discord::provider::DiscordProvider;
-use bmo_discord::receiver_link::ReceiverLinks;
 use bmo_discord::routes::service;
 use bmo_discord::seam::Gateway;
 
@@ -82,7 +82,7 @@ async fn serve() -> Result<(), String> {
   // units that call the provider are asked of the account service, and the unit's relations are declared to it.
   let account = match &config.account {
     Some(settings) => {
-      let key = identity_key(&settings.identity_file)?;
+      let key = key_file(&settings.identity_file)?;
 
       Some((Arc::new(Account::from_settings(settings, key.clone())?), key))
     }
@@ -105,6 +105,7 @@ async fn serve() -> Result<(), String> {
   let receiver: Arc<dyn ChatReceiver> = Arc::new(ReceiverLinks::new(
     first.declared_by(&provider),
     old.map(|old| old.declared_by(&provider)),
+    || eprintln!("discord: the receiver refused the unit's key and was asked again under the old token"),
   ));
 
   if let Some(reason) = provider.configured() {

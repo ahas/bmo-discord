@@ -19,7 +19,11 @@ futures-util = "0.3.34"
 base64 = "0.22.1"
 # The base library the road between units of one machine is taken by: the socket beside a port.
 bmo-app-attach = { path = "../../base/app-sdk/crates/attach" }
+# The env files a machine keeps, read by name.
+bmo-app-settings = { path = "../../base/app-sdk/crates/settings" }
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport", features = ["serve"] }
+# The account service's client: the unit's relations declared and a caller's key checked.
+bmo-chain = { path = "../../base/chat/chain" }
 bmo-chat = { path = "../../base/chat/provider" }
 bmo-text = { path = "../../base/text", default-features = false }
 # The service binary's verbs.

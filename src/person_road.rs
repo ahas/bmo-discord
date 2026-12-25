@@ -19,12 +19,11 @@ use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::account::identity_key;
 use crate::config::{AccountSettings, People};
-use crate::env_file::env_file_value;
 use crate::pace::Pace;
 use crate::person_call::{CALL_VARIABLE, FOLDER_VARIABLE, PersonAct, PersonAnswer, PersonCall, SignIn};
 use crate::policy::{POLICY, fill};
+use bmo_app_settings::env_file_value;
 
 /// The slot of the machines and what runs on them.
 pub const MACHINES: &str = "agency/machines";
@@ -106,7 +105,7 @@ impl Machines {
 
   async fn read_filler(&self) -> Result<Option<(String, String)>, String> {
     let Some(account) = &self.account else { return Ok(None) };
-    let key = identity_key(&account.identity_file)?;
+    let key = bmo_chain::key_file(&account.identity_file)?;
     let slots = match self.slots.get() {
       Some(slots) => slots,
       None => {

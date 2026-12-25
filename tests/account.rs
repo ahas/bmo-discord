@@ -11,10 +11,9 @@ use axum::Router;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{post, put};
+use bmo_chain::read_designed;
 use bmo_chat::{Callers, ChatReceiverLink};
-use bmo_discord::account::{
-  Account, PROVIDER_OBJECT, ProviderCallers, RELATIONS, Refused, identity_key, read_designed,
-};
+use bmo_discord::account::{Account, PROVIDER_OBJECT, ProviderCallers, RELATIONS};
 use bmo_discord::config::AccountSettings;
 use bmo_discord::routes::service;
 use serde_json::{Value, json};
@@ -116,7 +115,7 @@ impl Accounts {
 
 /// The provider's routes admitting the keys `address` answers for, on a loopback port.
 async fn routes_over(address: &str) -> u16 {
-  let account = Arc::new(Account::new(address, ACCOUNT_TOKEN, OWN_KEY).unwrap());
+  let account = Arc::new(Account::new(address, ACCOUNT_TOKEN, OWN_KEY));
   let callers: Arc<dyn Callers> = Arc::new(ProviderCallers::new(account));
   let provider = Arc::new(provider(true, 9));
   let receiver =
@@ -155,13 +154,6 @@ fn every_object_the_unit_gives_stands_in_its_namespace() {
       line.object
     );
   }
-}
-
-#[test]
-fn a_line_with_a_field_beyond_the_four_is_refused() {
-  let text = "[[relation]]\nsubject = \"service:a\"\nrelation = \"viewer\"\nobject = \"discord/x:y\"\nwhy = \"w\"\nextra = 1\n";
-
-  assert!(read_designed(text).is_err());
 }
 
 #[tokio::test]
@@ -266,7 +258,7 @@ async fn an_account_service_that_does_not_answer_admits_no_key() {
 async fn the_declaration_goes_under_the_key_until_the_account_service_takes_it() {
   let accounts = Arc::new(Accounts::default());
   *accounts.answers.lock().unwrap() = vec![503, 200];
-  let account = Account::new(&accounts.serve().await, ACCOUNT_TOKEN, OWN_KEY).unwrap();
+  let account = Account::new(&accounts.serve().await, ACCOUNT_TOKEN, OWN_KEY);
   let lines = read_designed(RELATIONS).unwrap();
 
   account
@@ -281,33 +273,13 @@ async fn the_declaration_goes_under_the_key_until_the_account_service_takes_it()
   assert_eq!(declared[1].1["relations"].as_array().unwrap().len(), lines.len());
 }
 
-#[tokio::test]
-async fn a_refused_declaration_is_asked_once_and_not_again() {
-  let accounts = Arc::new(Accounts::default());
-  *accounts.answers.lock().unwrap() = vec![400];
-  let account = Account::new(&accounts.serve().await, ACCOUNT_TOKEN, OWN_KEY).unwrap();
-
-  let refused = account.declare_when_answered(&read_designed(RELATIONS).unwrap(), Duration::ZERO).await;
-
-  assert!(matches!(refused, Err(Refused::Answered { status: 400, .. })));
-  assert_eq!(accounts.declared.lock().unwrap().len(), 1);
-}
-
 #[test]
-fn the_key_is_read_from_its_file_and_an_empty_one_is_refused() {
+fn settings_naming_no_readable_token_are_refused() {
   let folder = Folder::new("identity", "key");
-  let file = folder.0.join("discord.token");
-
-  std::fs::write(&file, "  example-own-key\n").unwrap();
-  assert_eq!(identity_key(&file).unwrap(), OWN_KEY);
-  std::fs::write(&file, "\n").unwrap();
-  assert!(identity_key(&file).is_err());
-  assert!(identity_key(&folder.0.join("missing")).is_err());
-
   let settings = AccountSettings {
     url: "http://127.0.0.1:1".to_owned(),
     token_file: folder.0.join("missing-token"),
-    identity_file: file,
+    identity_file: folder.0.join("discord.token"),
   };
 
   assert!(Account::from_settings(&settings, OWN_KEY.to_owned()).is_err());
