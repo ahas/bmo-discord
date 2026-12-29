@@ -10,7 +10,7 @@ languages = ["cargo", "bun"]
 setup = ["cd gateway && bun install --frozen-lockfile"]
 
 [check]
-quick = ["layout", "dependencies", "korean", "cargo-profile", "shared-versions", "personal-data"]
+quick = ["layout", "dependencies", "korean", "cargo-profile", "shared-versions", "personal-data", "rules"]
 base_libraries = ["bmo-app-settings", "bmo-chain", "bmo-app-attach", "bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-ui", "bmo-text"]
 # No code file is allowed a Korean line. The words a person reads stand in the packs under `lang/`, which are not code.
 korean_ledger = "korean-ledger.json"
@@ -18,6 +18,14 @@ korean_ledger = "korean-ledger.json"
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]
 repository = "bmo-chat"
+
+# The Korean word for a room is the one bmo-web's WORDING.md names; the two older words are refused.
+[[check.rule]]
+id = "korean-room-word"
+files = ["**/ko.json", "**/ko.toml", "**/ko.yaml", "**/ko/**", "README.ko.md"]
+except = ["**/vendor/**", "**/tests/**", "**/fixtures/**"]
+line = '\x{CC44}\x{D305}\x{BC29}|(^|[^\p{Hangul}])\x{BC29}($|[^\x{BC95}\x{C2DD}\x{D5A5}\x{C9C0}\x{C5B8}\x{AE08}\x{BB38}\x{C548}\x{CE68}\x{C1A1}\x{C5B4}\x{D574}])'
+why = "Write the room as bmo-web's WORDING.md names it in Korean."
 
 # No static step is declared for the service. The testbed's own Cargo workspace check formats and lints the
 # package, every target compiled, through its Cargo verb in the shared build directory, wherever a change marks
