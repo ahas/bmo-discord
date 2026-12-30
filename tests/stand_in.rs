@@ -2,6 +2,7 @@
 //! and a provider whose service calls it — with, where a test needs one, a person road standing on folders of
 //! its own in the temporary directory.
 
+use bmo_app_testing::HeldPort;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -27,12 +28,9 @@ pub async fn gateway(routes: Router) -> u16 {
   port
 }
 
-/// A loopback port just let go, so a call on it is refused at once: a gateway that does not serve.
+/// A held loopback port, so a call on it is refused at once: a gateway that does not serve.
 pub fn closed_port() -> u16 {
-  std::net::TcpListener::bind("127.0.0.1:0")
-    .and_then(|listener| listener.local_addr())
-    .expect("a loopback port is free")
-    .port()
+  HeldPort::take().number
 }
 
 /// A stand-in taking only the bearer `admitted` and refusing any other with `refusal`, a taken call answered what
