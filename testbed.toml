@@ -38,8 +38,7 @@ dir = "gateway"
 when = ["gateway/**", "policy/**", "lang/**", "docs/openapi.json"]
 
 [build]
-# The service's binary; the gateway is a bun package run from the release's gateway/, which the setup steps
-# install, not a Cargo binary.
+# The service's binary; the gateway is a bun package run from the release's gateway/, not a Cargo binary.
 binaries = ["bmo-discord"]
 
 # The program the service carries to a person's node, built for Linux and for Windows on x64 and laid into the
@@ -101,13 +100,6 @@ settings="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/discord.env"
 sed -i --follow-symlinks -e '/^BMO_DISCORD_NODE_URL=/d' -e '/^BMO_DISCORD_NODE_TOKEN_FILE=/d' "$settings"
 '''
 
-# The gateway's packages, laid on the building machine from the lock and copied into the release, where its unit
-# runs it.
-[[build.step]]
-id = "gateway-packages"
-dir = "gateway"
-command = "bun install --frozen-lockfile --production && release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)/gateway\" && mkdir -p \"$release\" && rm -rf \"$release/node_modules\" && cp -r node_modules \"$release/\""
-
 # The attachment withdrawn from the account service when the service is taken off this machine (bmo-app-sdk's
 # docs/attach.md, 「Removal」); a machine that names no account service passes. The token goes to the request on
 # standard input and never stands in a command line.
@@ -123,7 +115,7 @@ sed -n 's/^WEB_TOKEN=\(.*\)/header = "Authorization: Bearer \1"/p' "$accounts" |
 '''
 
 # The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binaries, the
-# gateway with its packages, the placed tool and the brain holder, with Bun to run the gateway.
+# gateway, the placed tool and the brain holder, with Bun to run the gateway.
 [artifact]
 keep = ["gateway"]
 drop = ["gateway/tests"]

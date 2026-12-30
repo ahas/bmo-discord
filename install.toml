@@ -9,7 +9,7 @@ restart = "systemctl --user restart bmo-discord-gateway.service bmo-discord.serv
 [[needs]]
 build = true
 check = 'test -x "$HOME/.bun/bin/bun"'
-what = "Bun at ~/.bun/bin/bun, which runs the gateway and installs its packages: `curl -fsSL https://bun.sh/install | bash`."
+what = "Bun at ~/.bun/bin/bun, which runs the gateway: `curl -fsSL https://bun.sh/install | bash`."
 
 [[needs]]
 program = "curl"
