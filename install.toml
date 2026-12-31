@@ -6,6 +6,9 @@ install = 1
 # The gateway first, as every deployment restarts it before the service.
 restart = "systemctl --user restart bmo-discord-gateway.service bmo-discord.service"
 
+# The bot's token is had from Discord, which may take a while.
+later = true
+
 [[needs]]
 build = true
 check = 'test -x "$HOME/.bun/bin/bun"'
