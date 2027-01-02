@@ -271,3 +271,32 @@ async fn a_room_the_store_does_not_take_stops_with_the_file_as_it_stood() {
   assert_eq!(std::fs::read_to_string(env_file(&root)).unwrap(), room_only);
   assert!(!root.0.join("env/discord.env.before-settle").exists());
 }
+
+#[tokio::test]
+async fn a_receiver_address_naming_no_path_takes_the_chat_prefix_once_and_the_other_lines_stay() {
+  for (held, settled_to) in [
+    ("http://127.0.0.1:3200", "http://127.0.0.1:3200/chat"),
+    ("http://127.0.0.1:3200/", "http://127.0.0.1:3200/chat"),
+    ("http://127.0.0.1:3200/elsewhere", "http://127.0.0.1:3200/elsewhere"),
+  ] {
+    let root = data_root("address");
+    let file =
+      |address: &str| format!("# own\nBMO_DISCORD_RECEIVER_URL={address}\nBMO_DISCORD_PORT=4200\n");
+    std::fs::write(env_file(&root), file(held)).unwrap();
+    let asked = Mutex::new(Vec::new());
+    let record = recorder(&asked);
+    let run = || settle(&root.0, || panic!("nothing is asked of the account service"), &record);
+
+    let settled = run().await.unwrap();
+
+    assert_eq!(std::fs::read_to_string(env_file(&root)).unwrap(), file(settled_to), "{held}");
+    assert_eq!(settled.readdressed.is_some(), held != settled_to, "{held}");
+
+    if let Some(kept) = settled.readdressed {
+      assert_eq!(std::fs::read_to_string(kept).unwrap(), file(held));
+    }
+
+    assert!(run().await.unwrap().readdressed.is_none(), "{held}: a second run changes nothing");
+    assert!(!root.0.join("env/discord.env.before-settle").exists());
+  }
+}

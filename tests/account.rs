@@ -115,7 +115,11 @@ impl Accounts {
 
 /// The provider's routes admitting the keys `address` answers for, on a loopback port.
 async fn routes_over(address: &str) -> u16 {
-  let account = Arc::new(Account::new(address, ACCOUNT_TOKEN, OWN_KEY));
+  routes_asking(Account::new(address, ACCOUNT_TOKEN, OWN_KEY)).await
+}
+
+async fn routes_asking(account: Account) -> u16 {
+  let account = Arc::new(account);
   let callers: Arc<dyn Callers> = Arc::new(ProviderCallers::new(account));
   let provider = Arc::new(provider(true, 9));
   let receiver =
@@ -247,10 +251,12 @@ async fn the_declared_key_passes_in_a_persons_name_and_not_without_the_act_for_l
 }
 
 #[tokio::test]
-async fn an_account_service_that_does_not_answer_admits_no_key() {
-  let port = routes_over(&format!("http://127.0.0.1:{}", closed_port())).await;
+async fn an_account_service_that_does_not_answer_leaves_a_key_unjudged() {
+  let account = Account::new(&format!("http://127.0.0.1:{}", closed_port()), ACCOUNT_TOKEN, OWN_KEY)
+    .asking_again(Duration::from_millis(1), Duration::from_millis(50));
+  let port = routes_asking(account).await;
 
-  assert_eq!(call(port, "GET", "/health", Some(EDITOR_KEY), None).await, 403);
+  assert_eq!(call(port, "GET", "/health", Some(EDITOR_KEY), None).await, 503);
   assert_eq!(call(port, "GET", "/health", Some(ROUTE_TOKEN), None).await, 200);
 }
 

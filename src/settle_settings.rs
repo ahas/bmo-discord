@@ -12,10 +12,13 @@
 //! - the DM channel becomes the person's private room in the gateway's store, as the socket would write it down;
 //! - the keys come out of the env file, the file as it stood kept beside it as `<file>.before-settle`.
 //!
+//! Apart from those keys, a receiver's address that names no path takes `/chat`, the prefix its chat routes
+//! stand under, the file as it stood kept as `<file>.before-receiver-chat`.
+//!
 //! Each move is read back before the next, and the env file is written last, so a move that fails leaves the file
 //! as it stood and stops the deployment before its flip; run again, a move already made is found standing. A
-//! deployment with none of the keys asks nothing of anyone and changes nothing. No value of a key is printed or
-//! carried in an error.
+//! deployment with none of the keys and a routed address asks nothing of anyone and changes nothing. No value of a
+//! key is printed or carried in an error.
 
 use std::path::{Path, PathBuf};
 
@@ -43,6 +46,7 @@ const USER_KEY: &str = "BMO_DISCORD_OWNER_ID";
 const CHANNEL_KEY: &str = "BMO_DISCORD_OWNER_CHANNEL";
 const SECRETS_KEY: &str = "BMO_DISCORD_PEOPLE_SECRETS";
 const DATA_KEY: &str = "BMO_DISCORD_DATA";
+const RECEIVER_KEY: &str = "BMO_DISCORD_RECEIVER_URL";
 
 /// The account service a person's account is moved through: its address, its bearer and the key this unit calls
 /// under, named in `Caller-Key` on every call.
@@ -84,8 +88,10 @@ pub struct Settled {
   pub dropped: Vec<String>,
   pub account: AccountMove,
   pub room: RoomMove,
-  /// Where the file as it stood is kept, where it was changed.
+  /// Where the file as it stood is kept, where keys were taken out of it.
   pub kept: Option<PathBuf>,
+  /// Where the file as it stood is kept, where the receiver's address took its prefix.
+  pub readdressed: Option<PathBuf>,
 }
 
 /// How the gateway's store is asked to write a private room down: the data folder, the DM channel and the
@@ -137,25 +143,60 @@ pub async fn settle(
     .map(|key| (*key).to_owned())
     .collect();
 
-  if dropped.is_empty() {
-    return Ok(Settled {
-      dropped,
-      account: AccountMove::NoneHeld,
-      room: RoomMove::NoneNamed,
-      kept: None,
-    });
-  }
+  let address = env_file_value(&text, RECEIVER_KEY).and_then(|value| routed(&value));
+  let (account, room) = if dropped.is_empty() {
+    (AccountMove::NoneHeld, RoomMove::NoneNamed)
+  } else {
+    (move_account(root, &text, service).await?, move_room(&text, record_room)?)
+  };
+  let kept = (!dropped.is_empty()).then(|| keep(&env_file, ".before-settle")).transpose()?;
+  let readdressed = address.map(|_| keep(&env_file, ".before-receiver-chat")).transpose()?;
 
-  let account = move_account(root, &text, service).await?;
-  let room = move_room(&text, record_room)?;
-  let kept = rewrite(&env_file, &text)?;
+  if kept.is_some() || readdressed.is_some() {
+    rewrite(&env_file, &settled_text(&text))?;
+  }
 
   Ok(Settled {
     dropped,
     account,
     room,
-    kept: Some(kept),
+    kept,
+    readdressed,
   })
+}
+
+/// The receiver's address under the prefix of its chat routes, where the one given names no path of its own.
+fn routed(address: &str) -> Option<String> {
+  let url = reqwest::Url::parse(address).ok()?;
+  let bare = matches!(url.scheme(), "http" | "https")
+    && url.path() == "/"
+    && url.query().is_none()
+    && url.fragment().is_none();
+
+  bare.then(|| format!("{}/chat", address.trim_end_matches('/')))
+}
+
+/// The env file's text without the retired keys and with the receiver's address routed, every other line as it
+/// stood, comments and order with it.
+fn settled_text(text: &str) -> String {
+  text
+    .split_inclusive('\n')
+    .filter_map(|line| {
+      let Some((key, value)) = line.split_once('=') else {
+        return Some(line.to_owned());
+      };
+      let (key, value) = (key.trim(), value.trim());
+
+      if RETIRED_KEYS.contains(&key) {
+        return None;
+      }
+
+      match routed(value).filter(|_| key == RECEIVER_KEY) {
+        Some(address) => Some(line.replacen(value, &address, 1)),
+        None => Some(line.to_owned()),
+      }
+    })
+    .collect()
 }
 
 /// The person's messenger account and sign-in, set through the account service where the person set none.
@@ -336,42 +377,35 @@ fn move_room(text: &str, record_room: RecordRoom<'_>) -> Result<RoomMove, String
   record_room(&data, &channel, &user).map(RoomMove::Written)
 }
 
-/// The env file without the retired keys, written over it in its own mode once the file as it stood is kept, and
-/// read back. Every other line stays as it stood, comments and order with it. Answers where the file is kept.
-fn rewrite(env_file: &Path, text: &str) -> Result<PathBuf, String> {
-  let settled: String = text
-    .split_inclusive('\n')
-    .filter(|line| {
-      let key = line.split_once('=').map(|(key, _)| key.trim());
-      !key.is_some_and(|key| RETIRED_KEYS.contains(&key))
-    })
-    .collect();
-  let kept = beside(env_file, ".before-settle");
+/// The env file as it stands, kept beside it under `suffix` in its own mode, unless a copy stands there already.
+fn keep(env_file: &Path, suffix: &str) -> Result<PathBuf, String> {
+  let kept = beside(env_file, suffix);
 
   if !kept.exists() {
     std::fs::copy(env_file, &kept).map_err(|why| format!("{} could not be kept: {why}", kept.display()))?;
   }
 
+  Ok(kept)
+}
+
+/// The settled text written over the env file in its own mode, and read back.
+fn rewrite(env_file: &Path, settled: &str) -> Result<(), String> {
   let permissions = std::fs::metadata(env_file)
     .map_err(|why| format!("the env file {} could not be read: {why}", env_file.display()))?
     .permissions();
-  write_whole(env_file, &settled)
+  write_whole(env_file, settled)
     .map_err(|why| format!("the env file {} could not be written: {why}", env_file.display()))?;
   std::fs::set_permissions(env_file, permissions)
     .map_err(|why| format!("the env file {} could not take its mode again: {why}", env_file.display()))?;
 
   let read = std::fs::read_to_string(env_file)
     .map_err(|why| format!("the env file {} could not be read back: {why}", env_file.display()))?;
-  let before: Vec<(String, String)> = env_file_values(text)
-    .into_iter()
-    .filter(|(key, _)| !RETIRED_KEYS.contains(&key.as_str()))
-    .collect();
 
-  if env_file_values(&read) != before {
+  if read != settled {
     return Err(format!("the env file {} did not read back as settled", env_file.display()));
   }
 
-  Ok(kept)
+  Ok(())
 }
 
 /// A folder as a setting writes it, `~/` standing for the home; refused where it starts with `~/` and no home is set.

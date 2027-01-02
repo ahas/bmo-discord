@@ -216,10 +216,12 @@ holds `editor` on the one object `discord/chat:provider`, which every provider r
   five seconds while the service does not answer, saying a refusal once, never holding up the start;
 - a provider route taking a bearer that is not the route token asks the account service whether the unit the key belongs
   to holds `viewer` (a read) or `editor` (any other call) on the object and, where `Acting-Account` names a person,
-  `act_for` on `discord/user:<id>`, two checks that name no person themselves; it answers 403 where either fails, where
-  the key is unknown or where the account service does not answer;
-- the receiver is called with the key as its bearer, and a call it refuses 401 or 403 is made once more under
-  `BMO_DISCORD_RECEIVER_TOKEN`, whose answer stands; the retry is said once, with neither credential in the line.
+  `act_for` on `discord/user:<id>`, two checks that name no person themselves; it answers 403 where either fails or
+  the key is unknown. An account service not reached, or failing, is asked again for at most ten seconds and then
+  the call is answered 503 `not-ready`. Every answer to a call let in under a key carries `Key-Taken`;
+- the receiver is called with the key as its bearer, and a call it refuses 401, or 403 with the code `forbidden` or
+  none that reads, is made once more under `BMO_DISCORD_RECEIVER_TOKEN`, whose answer stands; each call shape made
+  again is said once, with no credential, query or number in the line.
 - `agency/machines` is called under the key alone.
 
 The seam's routes between the service and the gateway are one unit's two processes and take the route token alone.
@@ -243,9 +245,13 @@ address and bearer as `[settle]` in `policy/discord.toml` names them):
   as the socket writes down any person's DM once it hears a line in it;
 - the keys come out of the env file, the file as it stood kept as `env/discord.env.before-settle`.
 
+The same step gives a `BMO_DISCORD_RECEIVER_URL` that names no path `/chat`, the prefix the receiver's chat
+routes stand under, whether or not any of those keys stands, and keeps the file as it stood as
+`env/discord.env.before-receiver-chat`. An address with a path of its own is left as it is.
+
 Each move is read back before the next and the env file is written last, so a move that fails leaves the file as it
 stood and stops the deployment before its flip; a second run finds each move standing. An env file with none of the
-keys is left as it stands, and no value is printed.
+keys and a receiver's address with a path is left as it stands, and no value is printed.
 
 ## Commands
 

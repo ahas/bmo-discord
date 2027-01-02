@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::Request;
+use axum::http::header::AUTHORIZATION;
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
 use serde_json::{Value, json};
@@ -18,14 +19,32 @@ use crate::stand_in::{Folder, ROUTE_TOKEN, closed_port, gateway};
 const ROOM: i64 = 100;
 const PATIENCE: Duration = Duration::from_secs(20);
 
+// The bearer the receiver stand-in takes: the unit's own key.
+const UNIT_KEY: &str = "Bearer example-unit-key";
+
 // A stand-in that reports each request by `method path` with its body and answers what `answer` makes of it.
 async fn stand_in(answer: fn(&str, &Value) -> Response) -> (u16, UnboundedReceiver<(String, Value)>) {
+  telling(false, answer).await
+}
+
+// The same, each request reported with the bearer it came under where `bearers` says so.
+async fn telling(
+  bearers: bool,
+  answer: fn(&str, &Value) -> Response,
+) -> (u16, UnboundedReceiver<(String, Value)>) {
   let (heard, requests) = unbounded_channel();
   let routes = Router::new().fallback(move |request: Request| {
     let heard = heard.clone();
 
     async move {
-      let asked = format!("{} {}", request.method(), request.uri().path());
+      let mut asked = format!("{} {}", request.method(), request.uri().path());
+
+      if bearers {
+        let bearer = request.headers().get(AUTHORIZATION).and_then(|value| value.to_str().ok());
+
+        asked = format!("{asked} {}", bearer.unwrap_or_default());
+      }
+
       let bytes = axum::body::to_bytes(request.into_body(), usize::MAX).await.unwrap_or_default();
       let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
       let _ = heard.send((asked.clone(), body.clone()));
@@ -58,12 +77,19 @@ async fn with_no_machines_the_service_starts_and_the_bot_hears_and_answers() {
     _ => Json(json!({})).into_response(),
   })
   .await;
-  let (receiver, mut handed) = stand_in(|asked, body| match asked.split_once(' ').unwrap_or_default() {
-    ("GET", "/accounts" | "/rooms") => Json(json!({ "items": [], "more": false })).into_response(),
-    (method, _) if method == Method::PUT.as_str() => {
-      (StatusCode::CREATED, Json(body.clone())).into_response()
+  // The receiver takes the unit's key alone, and under `/chat` alone, as the installed address names it.
+  let (receiver, mut handed) = telling(true, |asked, body| {
+    let mut words = asked.splitn(3, ' ');
+    let (method, path, bearer) = (words.next(), words.next().unwrap_or_default(), words.next());
+
+    match path.strip_prefix("/chat") {
+      _ if bearer != Some(UNIT_KEY) => StatusCode::FORBIDDEN.into_response(),
+      Some("/accounts" | "/rooms") => Json(json!({ "items": [], "more": false })).into_response(),
+      Some(_) if method == Some(Method::PUT.as_str()) => {
+        (StatusCode::CREATED, Json(body.clone())).into_response()
+      }
+      _ => StatusCode::NOT_FOUND.into_response(),
     }
-    _ => Json(json!({})).into_response(),
   })
   .await;
   let (bot, mut sent) = stand_in(|asked, _| match asked {
@@ -89,7 +115,7 @@ async fn with_no_machines_the_service_starts_and_the_bot_hears_and_answers() {
     .env("BMO_DISCORD_GATEWAY_PORT", bot.to_string())
     .env("BMO_DISCORD_ROUTE_TOKEN", ROUTE_TOKEN)
     .env("BMO_DISCORD_TOKEN", "example-bot-token")
-    .env("BMO_DISCORD_RECEIVER_URL", format!("http://127.0.0.1:{receiver}"))
+    .env("BMO_DISCORD_RECEIVER_URL", format!("http://127.0.0.1:{receiver}/chat"))
     .env("BMO_DISCORD_RECEIVER_TOKEN", "example-receiver-token")
     .env("BMO_DISCORD_PEOPLE_SECRETS", home.0.join("secrets"))
     .env("BMO_DISCORD_PERSON_DIR", home.0.join("person"))
@@ -123,7 +149,29 @@ async fn with_no_machines_the_service_starts_and_the_bot_hears_and_answers() {
     .await
     .expect("the service answers");
   assert_eq!(heard.status(), StatusCode::CREATED);
-  assert_eq!(until(&mut handed, &format!("PUT /rooms/{ROOM}/messages/5")).await["text"], "ping");
+  let delivery = format!("PUT /chat/rooms/{ROOM}/messages/5 {UNIT_KEY}");
+  let read_at_start = format!("GET /chat/accounts {UNIT_KEY}");
+  let mut calls = Vec::new();
+  let mut delivered = Value::Null;
+  let text = tokio::time::timeout(PATIENCE, async {
+    loop {
+      let (asked, body) = handed.recv().await.expect("the stand-in serves");
+
+      calls.push(asked.clone());
+
+      if asked == delivery {
+        delivered = body["text"].clone();
+      }
+
+      // The accounts read is the start's own call.
+      if !delivered.is_null() && calls.contains(&read_at_start) {
+        return delivered;
+      }
+    }
+  })
+  .await
+  .expect("the message was handed over");
+  assert_eq!(text, "ping");
 
   let answered = client
     .post(format!("http://127.0.0.1:{port}/sends"))
@@ -135,4 +183,14 @@ async fn with_no_machines_the_service_starts_and_the_bot_hears_and_answers() {
   let (status, said) = (answered.status(), answered.text().await.unwrap());
   assert_eq!(status, StatusCode::CREATED, "{said}");
   assert_eq!(until(&mut sent, "POST /sends").await["fields"]["text"], "pong");
+
+  while let Ok((asked, _)) = handed.try_recv() {
+    calls.push(asked);
+  }
+
+  assert!(
+    calls.iter().all(|asked| asked.ends_with(UNIT_KEY)),
+    "the old token never came: {calls:?}"
+  );
+  assert_eq!(calls.iter().filter(|asked| **asked == delivery).count(), 1, "{calls:?}");
 }

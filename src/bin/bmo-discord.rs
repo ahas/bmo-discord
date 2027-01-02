@@ -244,9 +244,16 @@ async fn settle_settings(data_root: &str) -> Result<(), String> {
     |data: &std::path::Path, channel: &str, user: &str| record_room(&release, data, channel, user);
   let settled = settle(&root, || account_service(&root), &record).await?;
 
+  if let Some(kept) = &settled.readdressed {
+    println!(
+      "bmo-discord: the receiver's address took /chat, the file as it stood kept as {}",
+      kept.display()
+    );
+  }
+
   if settled.dropped.is_empty() {
     println!(
-      "bmo-discord: the env file holds no key an earlier release read for a person's account; nothing to settle"
+      "bmo-discord: the env file holds no key an earlier release read for a person's account; nothing to move"
     );
     return Ok(());
   }
